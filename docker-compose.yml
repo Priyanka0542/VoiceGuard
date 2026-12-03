@@ -1,0 +1,65 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: voiceguard-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-voiceguard}
+      POSTGRES_USER: ${POSTGRES_USER:-voiceguard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-voiceguard_dev_password_change_me}
+    ports:
+      - "5432:5432"
+    volumes:
+      - voiceguard_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-voiceguard} -d ${POSTGRES_DB:-voiceguard}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: voiceguard-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      PRIVACY_REDACT_LOGS: ${PRIVACY_REDACT_LOGS:-true}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-voiceguard}:${POSTGRES_PASSWORD:-voiceguard_dev_password_change_me}@db:5432/${POSTGRES_DB:-voiceguard}
+      VOICEGUARD_MAX_PAYLOAD_BYTES: ${VOICEGUARD_MAX_PAYLOAD_BYTES:-5242880}
+      VOICEGUARD_MAX_BATCH_SIZE: ${VOICEGUARD_MAX_BATCH_SIZE:-500}
+      VOICEGUARD_MAX_TURNS_PER_CALL: ${VOICEGUARD_MAX_TURNS_PER_CALL:-200}
+      VOICEGUARD_MAX_TURN_CHARS: ${VOICEGUARD_MAX_TURN_CHARS:-4000}
+      VOICEGUARD_ACTIVE_POLICY_VERSION: ${VOICEGUARD_ACTIVE_POLICY_VERSION:-1.0.0}
+      VOICEGUARD_POLICIES_DIR: policies
+      VOICEGUARD_SEMANTIC_EVALUATOR: ${VOICEGUARD_SEMANTIC_EVALUATOR:-disabled}
+      SEED_SAMPLE_DATA: ${SEED_SAMPLE_DATA:-true}
+      CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 6
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: voiceguard-frontend
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "3000:80"
+
+volumes:
+  voiceguard_pgdata:

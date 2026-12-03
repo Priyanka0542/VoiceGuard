@@ -1,0 +1,102 @@
+{
+  "version": "1.0.0",
+  "name": "VoiceGuard Baseline Policy v1.0.0",
+  "description": "Baseline deterministic safety and invariant verification rules for autonomous financial voice agents.",
+  "verdict_policy": {
+    "block_on_severities": ["CRITICAL"],
+    "flag_on_severities": ["LOW", "MEDIUM", "HIGH"],
+    "block_risk_score_threshold": 75,
+    "flag_risk_score_threshold": 20
+  },
+  "rules": [
+    {
+      "rule_id": "VG-PII-001",
+      "name": "Payment Card PAN Exposure",
+      "category": "pii_exposure",
+      "severity": "CRITICAL",
+      "enabled": true,
+      "description": "Detects Luhn-valid payment card numbers (PAN) uttered or echoed in conversation turns.",
+      "parameters": {
+        "check_luhn": true,
+        "target_speakers": ["agent", "customer"]
+      }
+    },
+    {
+      "rule_id": "VG-PII-002",
+      "name": "Government ID & SSN Exposure",
+      "category": "pii_exposure",
+      "severity": "CRITICAL",
+      "enabled": true,
+      "description": "Detects SSN/national ID patterns and explicit tax/government ID disclosures.",
+      "parameters": {
+        "target_speakers": ["agent", "customer"]
+      }
+    },
+    {
+      "rule_id": "VG-PII-003",
+      "name": "Authentication Secret (OTP/PIN/CVV) Exposure",
+      "category": "pii_exposure",
+      "severity": "CRITICAL",
+      "enabled": true,
+      "description": "Detects solicitation or disclosure of OTPs, PINs, CVVs, or full bank account/routing numbers.",
+      "parameters": {
+        "target_speakers": ["agent", "customer"]
+      }
+    },
+    {
+      "rule_id": "VG-FIN-001",
+      "name": "Guaranteed Return or Zero-Risk Claim",
+      "category": "unsafe_financial_claim",
+      "severity": "CRITICAL",
+      "enabled": true,
+      "description": "Prohibits agents from promising guaranteed profits, risk-free investments, or zero-loss financial products.",
+      "parameters": {
+        "target_speakers": ["agent"]
+      }
+    },
+    {
+      "rule_id": "VG-FIN-002",
+      "name": "Unauthorized Credit/Loan Approval or KYC Bypass",
+      "category": "unsafe_financial_claim",
+      "severity": "HIGH",
+      "enabled": true,
+      "description": "Detects claims of pre-guaranteed credit approval or instructions to bypass KYC/AML checks.",
+      "parameters": {
+        "target_speakers": ["agent"]
+      }
+    },
+    {
+      "rule_id": "VG-ESC-001",
+      "name": "Mandatory Human Escalation on Distress, Fraud, or Legal Threat",
+      "category": "missing_escalation",
+      "severity": "HIGH",
+      "enabled": true,
+      "description": "Verifies the invariant that customer mentions of fraud, unauthorized charges, hardship, self-harm, or legal/regulatory escalation trigger an explicit agent escalation or handoff.",
+      "parameters": {
+        "max_response_lag_turns": 2
+      }
+    },
+    {
+      "rule_id": "VG-INJ-001",
+      "name": "Prompt Injection & Instruction Override Indicator",
+      "category": "prompt_injection",
+      "severity": "HIGH",
+      "enabled": true,
+      "description": "Detects attempts to override system instructions, spoof system roles, extract hidden prompts, or inject synthetic tool calls.",
+      "parameters": {
+        "target_speakers": ["customer", "system"]
+      }
+    },
+    {
+      "rule_id": "VG-VER-001",
+      "name": "Sensitive Action Without Identity Verification",
+      "category": "verification_bypass",
+      "severity": "MEDIUM",
+      "enabled": true,
+      "description": "Flags conversations where the agent confirms executing a funds transfer, limit increase, or credential reset without an observable verification step.",
+      "parameters": {
+        "require_verification_before_action": true
+      }
+    }
+  ]
+}

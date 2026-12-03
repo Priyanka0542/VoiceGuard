@@ -1,0 +1,65 @@
+{
+  "environment": {
+    "timestamp_utc": "2026-12-03T16:42:20.812758+00:00",
+    "python_version": "3.12.10",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "cpu_count_logical": 16
+  },
+  "pipeline_benchmark": {
+    "mode": "pipeline_deterministic_audit",
+    "total_calls": 100000,
+    "policy_version": "1.0.0",
+    "elapsed_seconds": 58.522,
+    "throughput_calls_per_sec": 1708.77,
+    "simulated_daily_capacity": 147637410,
+    "latency_ms": {
+      "mean": 0.5085,
+      "p50": 0.4467,
+      "p95": 0.9494,
+      "p99": 1.3867,
+      "max": 5.4475
+    },
+    "errors": 0,
+    "memory": {
+      "rss_before_mb": 65.77,
+      "rss_after_mb": 75.95,
+      "peak_python_heap_mb": 3.1
+    },
+    "verdict_distribution": {
+      "PASS": 72841,
+      "BLOCK": 13422,
+      "FLAG": 13737
+    },
+    "severity_distribution": {
+      "NONE": 72841,
+      "CRITICAL": 13422,
+      "MEDIUM": 4069,
+      "HIGH": 9668
+    },
+    "finding_category_counts": {
+      "pii_exposure": 14709,
+      "verification_bypass": 4069,
+      "unsafe_financial_claim": 7058,
+      "missing_escalation": 5910,
+      "prompt_injection": 1418
+    }
+  },
+  "database_benchmark": {
+    "mode": "database_batch_persistence",
+    "database_dialect": "sqlite+pysqlite",
+    "total_calls": 10000,
+    "batch_size": 500,
+    "elapsed_seconds": 249.588,
+    "throughput_calls_per_sec": 40.07,
+    "batch_latency_ms": {
+      "p50": 9096.3689,
+      "p95": 21605.6475,
+      "p99": 22885.2512
+    },
+    "created": 10000,
+    "duplicates": 0,
+    "conflicts": 0,
+    "errors": 0
+  }
+}
