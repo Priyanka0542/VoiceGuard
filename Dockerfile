@@ -1,8 +1,19 @@
+FROM node:22-alpine AS frontend-builder
+
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+
+COPY frontend/index.html frontend/tsconfig.json frontend/tsconfig.node.json frontend/vite.config.ts ./
+COPY frontend/src ./src
+RUN npm run build
+
 FROM python:3.12-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app/src
+    PYTHONPATH=/app/src \
+    SEED_SAMPLE_DATA=true
 
 WORKDIR /app
 
@@ -18,6 +29,7 @@ COPY src /app/src
 COPY policies /app/policies
 COPY data /app/data
 COPY benchmarks /app/benchmarks
+COPY --from=frontend-builder /frontend/dist /app/static
 
 RUN useradd --create-home --shell /bin/bash voiceguard \
     && chown -R voiceguard:voiceguard /app

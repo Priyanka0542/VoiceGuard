@@ -12,7 +12,8 @@ from typing import Optional
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -186,6 +187,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(analytics_router)
     app.include_router(policies_router)
     app.include_router(benchmarks_router)
+
+    static_dir = Path("static")
+    if (static_dir / "index.html").exists():
+        assets_dir = static_dir / "assets"
+        if assets_dir.exists():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="static-assets")
+
+        @app.get("/", include_in_schema=False)
+        async def _serve_spa_root():
+            return FileResponse(static_dir / "index.html")
 
     return app
 

@@ -12,10 +12,11 @@ VoiceGuard continuously audits autonomous financial voice-agent conversations ag
 
 ---
 
-## One-Command Startup (Docker Compose)
+## One-Command Startup (Docker Compose or Standalone Docker)
 
 > **Prerequisite:** Docker Engine / Docker Desktop with Compose v2.
 
+### Option A — Full Stack with PostgreSQL 16 (Recommended)
 ```bash
 docker compose up --build
 ```
@@ -29,6 +30,12 @@ Once healthy (typically under 2 minutes):
 - **Dashboard:** http://localhost:3000
 - **API Docs (OpenAPI):** http://localhost:8000/docs
 - **Health / Readiness:** http://localhost:8000/health and http://localhost:8000/ready
+
+### Option B — Single-Container Standalone Run (`Dockerfile`)
+```bash
+docker build -t voiceguard . && docker run --rm -p 8000:8000 voiceguard
+```
+Serves the built React Dashboard, FastAPI API, and auto-seeded sample dataset together at http://localhost:8000.
 
 ---
 

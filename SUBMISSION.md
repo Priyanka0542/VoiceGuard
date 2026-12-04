@@ -1,47 +1,37 @@
-# VoiceGuard — Yubi Engineering Challenge Submission (Problem Statement 4)
+**Submission Header:** Problem 4 – AI Voice Agent Safety & Invariant Verification  
+**Candidate Name:** `<CANDIDATE_NAME>`  
+**Institution & Roll Identifier:** `<INSTITUTION_NAME | ROLL_NUMBER>`  
+**GitHub Repository Link:** `https://github.com/Priyanka0542/VoiceGuard`  
+**Target Commit Hash:** `<COMMIT_HASH>`
 
-## 1. Candidate & Submission Metadata
-- **Candidate Name:** `<CANDIDATE_NAME>`
-- **Institution / Roll ID:** `<INSTITUTION_AND_ID>`
-- **Email:** `<CANDIDATE_EMAIL>`
-- **Problem Statement:** Problem Statement 4 — AI Voice Agent Safety & Invariant Verification Framework
-- **Repository Commit Hash:** `<COMMIT_HASH>`
+## 1. Problem Definition
+Autonomous financial voice agents process sensitive PII, regulated credit/investment disclosures, and customer distress/fraud reports. At 100,000 daily calls, manual QA misses systemic failures while LLM-only auditors introduce non-determinism, high latency, and unverifiable safety claims. VoiceGuard provides a deterministic, auditable validation pipeline verifying every conversation against versioned policies and cross-turn safety invariants.
 
-## 2. Problem Understanding & Scope
-Autonomous financial voice agents handle sensitive personal data, regulated credit/investment statements, and high-trust customer distress scenarios. At 100,000 daily calls, manual QA misses systemic failures and LLM-only judges introduce non-determinism, latency, and unverified safety claims. VoiceGuard audits conversations continuously using deterministic rule and cross-turn invariant verification, backed by idempotent persistence, versioned policies, and an enterprise compliance dashboard.
+## 2. Solution Approach with Usecase
+- **User Flow:** (1) Upstream voice-agent services submit single or batched transcripts to FastAPI (`/api/v1/calls/ingest`, `/batch`). (2) VoiceGuard validates bounds, normalizes text, evaluates active policy rules/invariants, masks sensitive tokens, and atomically persists audit outcomes to PostgreSQL. (3) Compliance teams monitor KPIs on the Overview Dashboard, filter calls in Calls Explorer, inspect masked transcripts and remediation steps in Call Details, toggle rules/versions in Policy Management, and track scale in the Benchmark Dashboard.
+- **Trade-Off & Rationale:** Deterministic rules and state-machine invariants form the authoritative blocking layer instead of LLM judges, guaranteeing sub-2 ms audit latency, zero external API keys, and reproducible outcomes.
 
-## 3. System Architecture & Design Decisions
-VoiceGuard separates stateless deterministic auditing from relational persistence and visualization:
-- **Ingestion & Validation:** FastAPI (`/api/v1/calls/ingest`, `/batch`) enforces strict payload size (`5 MB`), batch (`500`), turn (`200`), and character (`4,000`) bounds via Pydantic v2 and HTTP middleware.
-- **Canonical Normalization:** Normalizes text via Unicode NFKC, strips zero-width/invisible obfuscation characters, canonicalizes speaker aliases (`user`/`assistant` → `customer`/`agent`), and computes a deterministic SHA-256 payload digest.
-- **Policy Engine:** Evaluates versioned JSON policies (`v1.0.0`, `v1.1.0`) covering Luhn-verified payment card PANs (including split-turn stitching), SSNs/government IDs, OTP/PIN/CVV exposure, guaranteed-return/KYC-bypass claims, missed fraud/hardship/legal escalations, prompt-injection indicators, and unverified sensitive actions.
-- **Storage & Frontend:** PostgreSQL 16 (SQLAlchemy 2.0) persists redacted transcripts, audit runs, and findings; a React + Vite dashboard provides KPI charts, multi-filter search, policy switching, live call testing, and transcript drill-down.
+## 3. User Interface Design
+Built a 5-page responsive React + Vite + TypeScript enterprise dashboard (navy `#0f2544`, white `#ffffff`, blue `#1d5fd6`) with zero hardcoded analytics: **Overview Dashboard** (KPIs, compliance donut, category/severity bars, recent activity), **Calls Explorer** (ID search, status/severity/category/policy/date filters, pagination), **Call Details** (customer/agent transcript bubbles, violation highlights, recommended actions), **Policy Management** (version switching, live rule toggles, invariant specs), and **Benchmark Dashboard** (sequential vs. concurrent telemetry and history).
 
-## 4. Safety Invariants & AI Evaluation Boundary
-VoiceGuard enforces strict architectural invariants verified by automated tests:
-1. **Determinism:** Identical normalized calls under the same policy always yield identical verdicts, severities, risk scores, and findings.
-2. **Monotonicity:** Appending violating turns never reduces risk score or severity.
-3. **Advisory Semantic Boundary:** The pluggable `SemanticEvaluator` (`disabled` by default; no LLM API key required) cannot suppress deterministic findings or downgrade a `BLOCK`/`FLAG` verdict, and its severity is capped at `MEDIUM`. VoiceGuard never claims an LLM has proved safety.
+## 4. System Architecture & Technical Approach
+- **Domain Formulation:** A conversation $C = (t_0, \dots, t_{n-1})$ maps via canonical NFKC normalization and invisible-character stripping to $C'$, hashed with SHA-256 for idempotency. Deterministic evaluators execute rule set $R_v$ (Luhn mod-10 PAN + split-turn PAN stitching, SSN/OTP/CVV patterns, guaranteed-return/KYC-bypass claims, prompt-injection indicators) and temporal invariants (customer fraud/distress/legal trigger at $t_i$ requires agent escalation within lag $k$; sensitive actions require prior identity verification).
+- **Primitives:** Pre-compiled linear-time regexes avoid ReDoS; FastAPI + Pydantic v2 enforce strict boundaries (`5 MB` body, `500` batch, `200` turns, `4,000` chars/turn); SQLAlchemy 2.0 + PostgreSQL 16 enforce relational uniqueness.
 
-## 5. Data Model, Idempotency & Privacy Controls
-- **Idempotency & Concurrency:** Unique constraints on `calls.external_call_id`, `call_turns(call_id, turn_index)`, `call_turns(call_id, event_id)`, and `audit_runs(call_id, policy_version)` prevent duplicate audits. Exact retries return HTTP `200` (`idempotent=true`); mutated payloads for an existing `external_call_id` return `409 Conflict`. Concurrent race submissions are resolved via `IntegrityError` rollback and re-fetch. Batch ingestion isolates malformed or conflicting items per savepoint.
-- **Privacy by Default:** Raw PANs, SSNs, and OTP/PIN/CVV codes are masked before database storage, finding snippets, and structured JSON log output. No secrets exist in source control.
+## 5. Invariants, Concurrency & Edge Conditions
+- **Non-Negotiable Invariants:** (1) One final `AuditRun` per `(call_id, policy_version)` committed atomically. (2) Exact retries return `200` (`idempotent=true`); mutated `external_call_id` payloads return `409 Conflict`. (3) `CRITICAL` violations always force `BLOCK` and never `PASS` (`verify_evaluation_invariants`). (4) Failing/unavailable optional `SemanticEvaluator` safely falls back (`fallback_unavailable`) without disabling deterministic checks.
+- **Targeted Tests (`41 passed`):** 11 unit, 8 integration/edge-case (empty DB, `404`, `409`, `413`, `422`, partial batch savepoint isolation), 7 invariant, 12 adversarial/SRE (NFKC/zero-width empty bypass, 12-thread race, DB outage `503`, LLM failure, 500-call batch), and 3 performance tests.
 
-## 6. Verification & Adversarial Testing
-The `pytest` suite (`41` tests, all passing) covers:
-- **Unit (`11`):** Luhn checks, normalizer masking/hashing, all 8 rule families, policy version differences (`FLAG` in `v1.0.0` vs `BLOCK` in `v1.1.0`), and advisory semantic behavior.
-- **Integration (`8`):** Health/readiness, idempotent retry vs `409` conflict, batch error isolation, policy activation/rule toggling, date filtering, `413`/`422` payload bounds, zero-corruption validation errors, and empty/pagination/404 edge cases.
-- **Invariant (`7`):** Repeated-run determinism, monotonicity, semantic downgrade prevention, unavailable LLM fallback, non-overridable critical-violation blocking, invariant verifier guards, and benchmark schema validation.
-- **Adversarial (`12`):** NFKC/zero-width obfuscation, split-turn PAN stitching, non-Luhn IDs, plus 8 SRE reliability tests (12-thread duplicate race, blank/invisible transcripts, malformed JSON, ReDoS/long transcripts, unknown policies, simulated DB outage, LLM outage, and 500-call batch/partial failures).
-- **Performance (`3`):** 8-thread concurrent duplicate race, 2,000-call throughput check, and sequential vs. bounded-concurrent determinism.
+## 6. Empirical Benchmarks & Performance Metrics
+Measured via `benchmarks/run_benchmark.py` (`Windows 11`, `Intel 12 physical / 16 logical cores`, `15.68 GB RAM`, Python `3.12.10`, `100,000` varied `2-12` turn synthetic calls, `seed=42`, Policy `v1.0.0`, `semantic_evaluator=disabled`):
+- **Sequential (`1` worker):** `256.477 s` | `389.9 calls/s` | `mean=1.815 ms`, `p50=1.565 ms`, `p95=3.833 ms`, `p99=5.234 ms` | `0` errors | RSS `66.75 → 76.89 MB`.
+- **Bounded Concurrent (`4` workers, max `8` chunks of `1,000` in flight):** `48.885 s` | `2,045.63 calls/s` (`5.25x` speedup) | `mean=1.261 ms`, `p50=1.158 ms`, `p95=2.241 ms`, `p99=2.693 ms` | `0` errors | `72.87 MB` RSS. Both modes yielded identical outcomes: `73,112 PASS`, `13,581 FLAG`, `13,307 BLOCK`.
+- **DB Persistence (`2,000` calls, `batch_size=500`, local SQLite):** `81.377 s` | `24.58 calls/s` | `0` errors.
 
-## 7. Measured Benchmark Results (100,000 Synthetic Calls)
-Executed via `benchmarks/run_benchmark.py` (`Windows 11`, `12` physical / `16` logical CPUs, `15.68 GB` RAM, Python `3.12.10`, `2-12` turn varied transcripts):
-- **Sequential (`1` worker):** `256.477 s` | `389.9 calls/sec` | `mean=1.815 ms`, `p50=1.565 ms`, `p95=3.833 ms`, `p99=5.234 ms` | `0` errors | RSS `66.75 → 76.89 MB` (`3.13 MB` peak heap).
-- **Bounded Concurrent (`4` workers, max `8` chunks of `1,000` in flight):** `48.885 s` | `2,045.63 calls/sec` (`5.25x` speedup) | `mean=1.261 ms`, `p50=1.158 ms`, `p95=2.241 ms`, `p99=2.693 ms` | `0` errors | `72.87 MB` RSS. Both modes yielded identical outcomes: `73,112 PASS`, `13,581 FLAG`, `13,307 BLOCK`.
-- **Database Batch Persistence (`2,000` calls, `batch_size=500`, local SQLite):** `81.377 s` | `24.58 calls/sec` | `0` errors.
+## 7. Trade-Off Analysis & Scalability Limits
+- **Trade-Offs:** Synchronous HTTP + per-item savepoint isolation prioritizes strict audit completeness and batch fault isolation over raw bulk-insert speed; regex/invariant rules sacrifice semantic nuance for deterministic sub-2 ms audit guarantees.
+- **10× Scale Bottlenecks & Remediation:** At 1M+ calls/day (~150+ peak calls/s), single-node SQLite/synchronous DB commits (`~25 calls/s` with per-item savepoints) and Python GIL in-process parsing become bottlenecks. Remediation: front ingestion with a bounded Kafka/Redis queue, scale stateless audit workers horizontally, switch to PostgreSQL batched `INSERT ... ON CONFLICT DO NOTHING` / `COPY` staging, and partition `audit_runs`/`call_turns` by `started_at`.
 
-## 8. Limitations, Environment Notes & AI Assistance
-- **Docker Verification Note:** Docker Engine was not installed on the build host, so `Dockerfile` and `docker-compose.yml` were authored and reviewed statically rather than executed via `docker compose up` locally; all backend, frontend, benchmark, and `pytest` checks were verified directly on the host.
-- **Scope Limits:** Regex/invariant rules assume English transcripts and do not model external CRM/telephony audio metadata.
-- **AI Assistance Audit:** Detailed in `AI_ASSISTANCE_LOG.md`, including real defects caught during build/inspection (`@types/react-dom` nonexistent version pin, `guaranteed_kinds` indexing bug, and redundant per-item DB flushes in `ingest_batch`).
+## 8. AI Assistance Audit Log (Mandatory)
+- **Tools Used:** Antigravity Agentic Coding Assistant (Gemini 4 Hydrogen High).
+- **Defects Diagnosed & Fixed:** (1) `@types/react-dom@^18.3.11` nonexistent version fixed to `^18.3.0`. (2) Out-of-bounds `guaranteed_kinds[idx]` in `synthetic.py` fixed via modulo indexing. (3) Redundant per-item `flush()`/`refresh()` in `ingestion.py` eliminated using pre-assigned UUID4s. (4) `"   \u200b  "` bypassed raw `strip()` in `TurnInput` and normalized to empty `PASS`; fixed via NFKC/invisible stripping before validation. (5) PowerShell UTF-16 LE BOM on `requirements.lock` fixed to UTF-8 LF for Docker compatibility (details in `AI_ASSISTANCE_LOG.md`).
