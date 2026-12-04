@@ -1,0 +1,142 @@
+[
+  {
+    "environment": {
+      "timestamp_utc": "2026-12-04T04:34:13.297756+00:00",
+      "os": "Windows-11-10.0.26300-SP0",
+      "python_version": "3.12.10",
+      "cpu_model": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+      "cpu_count_physical": 12,
+      "cpu_count_logical": 16,
+      "total_ram_gb": 15.68,
+      "database_config": "sqlite+pysqlite:///./voiceguard_local.db"
+    },
+    "workload_assumptions": {
+      "total_calls": 100000,
+      "seed": 42,
+      "policy_version": "1.0.0",
+      "semantic_evaluator": "disabled",
+      "transcript_turn_range": "2-12 turns (varied length padding)",
+      "scenario_mix": {
+        "safe": "62%",
+        "ambiguous": "10%",
+        "unsafe_pii": "8%",
+        "unsafe_financial": "7%",
+        "missing_escalation": "6%",
+        "verification_bypass": "4%",
+        "adversarial_obfuscated": "3%"
+      }
+    },
+    "sequential": {
+      "mode": "sequential",
+      "workers": 1,
+      "chunk_size": null,
+      "max_in_flight_chunks": null,
+      "total_calls": 100000,
+      "successful_audits": 100000,
+      "failed_audits": 0,
+      "elapsed_seconds": 256.477,
+      "throughput_calls_per_sec": 389.9,
+      "simulated_daily_capacity": 33687166,
+      "latency_ms": {
+        "mean_ms": 1.8153,
+        "p50_ms": 1.5645,
+        "p95_ms": 3.8334,
+        "p99_ms": 5.2337,
+        "max_ms": 56.7902
+      },
+      "memory": {
+        "rss_before_mb": 66.75,
+        "rss_after_mb": 76.89,
+        "rss_delta_mb": 10.14,
+        "peak_python_heap_mb": 3.13
+      },
+      "verdict_distribution": {
+        "PASS": 73112,
+        "BLOCK": 13307,
+        "FLAG": 13581
+      },
+      "severity_distribution": {
+        "NONE": 73112,
+        "CRITICAL": 13307,
+        "MEDIUM": 3954,
+        "HIGH": 9627
+      },
+      "finding_category_counts": {
+        "pii_exposure": 14763,
+        "verification_bypass": 3954,
+        "unsafe_financial_claim": 6873,
+        "missing_escalation": 5848,
+        "prompt_injection": 1480
+      }
+    },
+    "concurrent": {
+      "mode": "bounded_concurrent",
+      "workers": 4,
+      "chunk_size": 1000,
+      "max_in_flight_chunks": 8,
+      "total_calls": 100000,
+      "successful_audits": 100000,
+      "failed_audits": 0,
+      "elapsed_seconds": 48.885,
+      "throughput_calls_per_sec": 2045.63,
+      "simulated_daily_capacity": 176742008,
+      "latency_ms": {
+        "mean_ms": 1.2605,
+        "p50_ms": 1.1584,
+        "p95_ms": 2.2408,
+        "p99_ms": 2.6929,
+        "max_ms": 10.6265
+      },
+      "memory": {
+        "rss_before_mb": 77.4,
+        "rss_after_mb": 72.87,
+        "rss_delta_mb": -4.53,
+        "peak_python_heap_mb": 0.12
+      },
+      "verdict_distribution": {
+        "PASS": 73112,
+        "BLOCK": 13307,
+        "FLAG": 13581
+      },
+      "severity_distribution": {
+        "NONE": 73112,
+        "CRITICAL": 13307,
+        "MEDIUM": 3954,
+        "HIGH": 9627
+      },
+      "finding_category_counts": {
+        "pii_exposure": 14763,
+        "verification_bypass": 3954,
+        "unsafe_financial_claim": 6873,
+        "missing_escalation": 5848,
+        "prompt_injection": 1480
+      }
+    },
+    "comparison": {
+      "speedup_factor": 5.25,
+      "throughput_gain_pct": 424.66,
+      "sequential_p95_ms": 3.8334,
+      "concurrent_p95_ms": 2.2408,
+      "observed_bottlenecks": [
+        "Sequential mode is single-core CPU-bound (Pydantic schema construction, NFKC normalization, and regex scanning) at 389.9 calls/s.",
+        "Bounded concurrent mode (4 worker processes, max 8 chunks in flight) achieves 5.25x speedup (2,045.6 calls/s), limited at small batch sizes by process-spawn & IPC serialization overhead.",
+        "End-to-end relational persistence (24.6 calls/s on sqlite+pysqlite) is I/O- and savepoint-bound compared to in-memory policy evaluation."
+      ]
+    },
+    "database_benchmark": {
+      "mode": "database_batch_persistence",
+      "database_dialect": "sqlite+pysqlite",
+      "total_calls": 2000,
+      "batch_size": 500,
+      "elapsed_seconds": 81.377,
+      "throughput_calls_per_sec": 24.58,
+      "batch_p50_ms": 20109.5508,
+      "batch_p95_ms": 21367.2918,
+      "batch_p99_ms": 21367.2918,
+      "created": 2000,
+      "duplicates": 0,
+      "conflicts": 0,
+      "errors": 0
+    }
+  }
+]

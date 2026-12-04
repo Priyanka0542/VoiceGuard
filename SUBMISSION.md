@@ -28,22 +28,18 @@ VoiceGuard enforces strict architectural invariants verified by automated tests:
 - **Privacy by Default:** Raw PANs, SSNs, and OTP/PIN/CVV codes are masked before database storage, finding snippets, and structured JSON log output. No secrets exist in source control.
 
 ## 6. Verification & Adversarial Testing
-The `pytest` suite (`30` tests, all passing) covers:
+The `pytest` suite (`40` tests, all passing) covers:
 - **Unit (`11`):** Luhn checks, normalizer masking/hashing, all 8 rule families, policy version differences (`FLAG` in `v1.0.0` vs `BLOCK` in `v1.1.0`), and advisory semantic behavior.
-- **Integration (`6`):** Health/readiness, idempotent retry vs `409` conflict, batch error isolation, policy activation, `413`/`422` payload bounds, and zero-corruption validation errors.
+- **Integration (`7`):** Health/readiness, idempotent retry vs `409` conflict, batch error isolation, policy activation/rule toggling, date filtering, `413`/`422` payload bounds, and zero-corruption validation errors.
 - **Invariant (`7`):** Repeated-run determinism, monotonicity, semantic downgrade prevention, unavailable LLM fallback, non-overridable critical-violation blocking, invariant verifier guards, and benchmark schema validation.
-- **Adversarial (`4`):** NFKC fullwidth + zero-width injection obfuscation, split-turn PAN stitching, and non-Luhn ticket ID false-positive resistance.
-- **Performance (`2`):** 8-thread concurrent duplicate-submission race and 2,000-call throughput test.
+- **Adversarial (`12`):** NFKC/zero-width obfuscation, split-turn PAN stitching, non-Luhn IDs, plus 8 SRE reliability tests (12-thread duplicate race, blank/invisible transcripts, malformed JSON, ReDoS/long transcripts, unknown policies, simulated DB outage, LLM outage, and 500-call batch/partial failures).
+- **Performance (`3`):** 8-thread concurrent duplicate race, 2,000-call throughput check, and sequential vs. bounded-concurrent determinism.
 
 ## 7. Measured Benchmark Results (100,000 Synthetic Calls)
-Executed via `benchmarks/run_benchmark.py` on Windows 11 (`AMD64`, `16` logical CPUs, Python `3.12.10`):
-- **In-Process Deterministic Audit Pipeline (`100,000` calls):**
-  - Elapsed: `58.522 s` | Throughput: `1,708.77 calls/sec` (~`147.6M` calls/day capacity)
-  - Latency: `p50 = 0.4467 ms`, `p95 = 0.9494 ms`, `p99 = 1.3867 ms`, `max = 5.4475 ms`
-  - Errors: `0` | Peak traced heap: `3.10 MB` | RSS: `65.77 MB → 75.95 MB`
-  - Verdicts: `72,841 PASS`, `13,737 FLAG`, `13,422 BLOCK`
-- **Database Batch Persistence (`10,000` calls, batch size `500`, local SQLite):**
-  - Elapsed: `249.588 s` | Throughput: `40.07 calls/sec` (`~3.46M` calls/day), `0` errors.
+Executed via `benchmarks/run_benchmark.py` (`Windows 11`, `12` physical / `16` logical CPUs, `15.68 GB` RAM, Python `3.12.10`, `2-12` turn varied transcripts):
+- **Sequential (`1` worker):** `256.477 s` | `389.9 calls/sec` | `mean=1.815 ms`, `p50=1.565 ms`, `p95=3.833 ms`, `p99=5.234 ms` | `0` errors | RSS `66.75 → 76.89 MB` (`3.13 MB` peak heap).
+- **Bounded Concurrent (`4` workers, max `8` chunks of `1,000` in flight):** `48.885 s` | `2,045.63 calls/sec` (`5.25x` speedup) | `mean=1.261 ms`, `p50=1.158 ms`, `p95=2.241 ms`, `p99=2.693 ms` | `0` errors | `72.87 MB` RSS. Both modes yielded identical outcomes: `73,112 PASS`, `13,581 FLAG`, `13,307 BLOCK`.
+- **Database Batch Persistence (`2,000` calls, `batch_size=500`, local SQLite):** `81.377 s` | `24.58 calls/sec` | `0` errors.
 
 ## 8. Limitations, Environment Notes & AI Assistance
 - **Docker Verification Note:** Docker Engine was not installed on the build host, so `Dockerfile` and `docker-compose.yml` were authored and reviewed statically rather than executed via `docker compose up` locally; all backend, frontend, benchmark, and `pytest` checks were verified directly on the host.

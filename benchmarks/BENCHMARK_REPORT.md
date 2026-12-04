@@ -1,50 +1,40 @@
-# VoiceGuard 100,000-Call Benchmark Report
+# VoiceGuard 100,000-Call Comparative Benchmark Report
 
 All metrics below were measured directly by running `benchmarks/run_benchmark.py` (stored in `benchmarks/benchmark_results.json`).
 
-## Environment
-- **Timestamp (UTC):** `2026-12-03T16:42:20Z`
+## Environment & Workload Configuration
+- **Timestamp (UTC):** `2026-12-04T04:34:13Z`
+- **OS:** `Windows-11-10.0.26300-SP0`
 - **Python:** `3.12.10`
-- **OS / Architecture:** `Windows-11-10.0.26300-SP0` (`AMD64`)
-- **Logical CPUs:** `16`
+- **CPU:** `Intel64 Family 6 Model 154 Stepping 3, GenuineIntel` (`12` physical / `16` logical cores)
+- **Total RAM:** `15.68 GB`
+- **Database Config:** `sqlite+pysqlite:///./voiceguard_local.db` (Docker Compose uses `postgres:16-alpine`)
+- **Workload Assumptions:** `100,000` synthetic calls (`seed=42`), `2-12 turns` (varied transcript lengths), Policy `v1.0.0`, `semantic_evaluator=disabled`, mix: `62%` safe, `10%` ambiguous, `8%` unsafe PII, `7%` unsafe financial, `6%` missing escalation, `4%` verification bypass, `3%` adversarial obfuscated.
 
-## 1. Deterministic Audit Pipeline Benchmark (100,000 Synthetic Calls)
-Evaluates schema-validated synthetic conversations through canonical normalization (`NFKC`, invisible-character removal, speaker canonicalization, SHA-256 hashing) and Policy `v1.0.0` deterministic rule/invariant evaluation.
+## Sequential vs. Bounded Concurrent Pipeline Comparison (100,000 Calls)
 
-| Metric | Measured Value |
-|---|---|
-| Total Calls Processed | `100,000` |
-| Elapsed Wall Time | `58.522 s` |
-| Throughput | `1,708.77 calls/sec` |
-| Extrapolated Daily Capacity | `~147.6M calls/day` (vs. `100,000 calls/day` target) |
-| Mean Latency | `0.5085 ms` |
-| p50 Latency | `0.4467 ms` |
-| p95 Latency | `0.9494 ms` |
-| p99 Latency | `1.3867 ms` |
-| Max Latency | `5.4475 ms` |
-| Processing Errors | `0` |
-| RSS Memory (Before → After) | `65.77 MB → 75.95 MB` |
-| Peak Python Traced Heap | `3.10 MB` |
+| Metric | Sequential (`1` worker) | Bounded Concurrent (`4` workers, max `8` chunks of `1,000` in flight) |
+|---|---|---|
+| Total / Successful / Failed Audits | `100,000` / `100,000` / `0` | `100,000` / `100,000` / `0` |
+| Elapsed Wall Time | `256.477 s` | `48.885 s` |
+| Throughput | `389.9 calls/sec` | `2,045.63 calls/sec` (**5.25x speedup / +424.66%**) |
+| Extrapolated Daily Capacity | `~33.7M calls/day` | `~176.7M calls/day` |
+| Mean Latency | `1.8153 ms` | `1.2605 ms` |
+| P50 Latency | `1.5645 ms` | `1.1584 ms` |
+| P95 Latency | `3.8334 ms` | `2.2408 ms` |
+| P99 Latency | `5.2337 ms` | `2.6929 ms` |
+| Max Latency | `56.7902 ms` | `10.6265 ms` |
+| Memory (RSS / Peak Python Heap) | `66.75 → 76.89 MB` / `3.13 MB` | `72.87 MB` / `0.12 MB` (per worker chunk) |
 
-### Verdict Distribution (100,000 Calls)
-- `PASS`: `72,841`
-- `FLAG`: `13,737`
-- `BLOCK`: `13,422`
+### Identical Deterministic Outcomes (Both Modes)
+- `PASS`: `73,112` | `FLAG`: `13,581` | `BLOCK`: `13,307`
+- **Findings:** `pii_exposure: 14,763`, `unsafe_financial_claim: 6,873`, `missing_escalation: 5,848`, `verification_bypass: 3,954`, `prompt_injection: 1,480`
 
-### Finding Category Counts
-- `pii_exposure`: `14,709`
-- `unsafe_financial_claim`: `7,058`
-- `missing_escalation`: `5,910`
-- `verification_bypass`: `4,069`
-- `prompt_injection`: `1,418`
+## Database Batch Persistence Benchmark (2,000 Synthetic Calls)
+- **Dialect / Batch Size:** `sqlite+pysqlite`, `batch_size=500` (`4` batches, sequential single pool)
+- **Elapsed / Throughput:** `81.377 s` / `24.58 calls/sec` (`p50=20,110 ms`, `p95=21,367 ms`), `2,000` created, `0` errors.
 
-## 2. Database Batch Persistence Benchmark (10,000 Synthetic Calls)
-Measures end-to-end `ingest_batch` persistence (`batch_size=500`, savepoint-isolated idempotent transactions) against local `sqlite+pysqlite` (note: Docker Compose uses PostgreSQL 16; local Docker was unavailable on the test host).
-
-| Metric | Measured Value |
-|---|---|
-| Total Calls Persisted | `10,000` (`20` batches × `500`) |
-| Elapsed Wall Time | `249.588 s` |
-| Persistence Throughput | `40.07 calls/sec` (`~3.46M calls/day`) |
-| Batch p50 / p95 / p99 Latency | `9,096 ms` / `21,606 ms` / `22,885 ms` |
-| Created / Errors | `10,000` / `0` |
+## Observed Bottlenecks
+1. **Single-Core CPU Bound (Sequential):** Pydantic model validation, `NFKC` Unicode normalization, and regex evaluation saturate one core at `389.9 calls/s` (`2-12` turn transcripts).
+2. **Multi-Core Parallelism vs. Process/IPC Overhead (Bounded Concurrent):** `ProcessPoolExecutor` (`4` workers, bounded `8` in-flight chunks) lifts throughput `5.25x` to `2,045.63 calls/s` while keeping memory strictly bounded; very small batches incur process-spawn/IPC overhead.
+3. **Database Write Persistence:** End-to-end savepoint-isolated relational persistence (`24.58 calls/s` on local SQLite) is disk-I/O and savepoint-bound compared to stateless in-memory policy evaluation.
