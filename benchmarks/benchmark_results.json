@@ -1,63 +1,138 @@
 {
   "environment": {
-    "timestamp_utc": "2026-12-03T16:42:20.812758+00:00",
+    "timestamp_utc": "2026-12-03T17:30:42.333767+00:00",
+    "os": "Windows-11-10.0.26300-SP0",
     "python_version": "3.12.10",
-    "platform": "Windows-11-10.0.26300-SP0",
-    "machine": "AMD64",
-    "cpu_count_logical": 16
+    "cpu_model": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count_physical": 12,
+    "cpu_count_logical": 16,
+    "total_ram_gb": 15.68,
+    "database_config": "sqlite+pysqlite:///./voiceguard_local.db"
   },
-  "pipeline_benchmark": {
-    "mode": "pipeline_deterministic_audit",
+  "workload_assumptions": {
     "total_calls": 100000,
+    "seed": 42,
     "policy_version": "1.0.0",
-    "elapsed_seconds": 58.522,
-    "throughput_calls_per_sec": 1708.77,
-    "simulated_daily_capacity": 147637410,
+    "semantic_evaluator": "disabled",
+    "transcript_turn_range": "2-12 turns (varied length padding)",
+    "scenario_mix": {
+      "safe": "62%",
+      "ambiguous": "10%",
+      "unsafe_pii": "8%",
+      "unsafe_financial": "7%",
+      "missing_escalation": "6%",
+      "verification_bypass": "4%",
+      "adversarial_obfuscated": "3%"
+    }
+  },
+  "sequential": {
+    "mode": "sequential",
+    "workers": 1,
+    "chunk_size": null,
+    "max_in_flight_chunks": null,
+    "total_calls": 100000,
+    "successful_audits": 100000,
+    "failed_audits": 0,
+    "elapsed_seconds": 246.351,
+    "throughput_calls_per_sec": 405.92,
+    "simulated_daily_capacity": 35071846,
     "latency_ms": {
-      "mean": 0.5085,
-      "p50": 0.4467,
-      "p95": 0.9494,
-      "p99": 1.3867,
-      "max": 5.4475
+      "mean_ms": 1.7565,
+      "p50_ms": 1.4608,
+      "p95_ms": 3.9345,
+      "p99_ms": 5.4689,
+      "max_ms": 20.3724
     },
-    "errors": 0,
     "memory": {
-      "rss_before_mb": 65.77,
-      "rss_after_mb": 75.95,
-      "peak_python_heap_mb": 3.1
+      "rss_before_mb": 67.52,
+      "rss_after_mb": 77.68,
+      "rss_delta_mb": 10.16,
+      "peak_python_heap_mb": 3.14
     },
     "verdict_distribution": {
-      "PASS": 72841,
-      "BLOCK": 13422,
-      "FLAG": 13737
+      "PASS": 72929,
+      "BLOCK": 13308,
+      "FLAG": 13763
     },
     "severity_distribution": {
-      "NONE": 72841,
-      "CRITICAL": 13422,
-      "MEDIUM": 4069,
-      "HIGH": 9668
+      "NONE": 72929,
+      "CRITICAL": 13308,
+      "HIGH": 9819,
+      "MEDIUM": 3944
     },
     "finding_category_counts": {
-      "pii_exposure": 14709,
-      "verification_bypass": 4069,
-      "unsafe_financial_claim": 7058,
-      "missing_escalation": 5910,
-      "prompt_injection": 1418
+      "unsafe_financial_claim": 7025,
+      "prompt_injection": 1478,
+      "verification_bypass": 3944,
+      "missing_escalation": 5960,
+      "pii_exposure": 14619
     }
+  },
+  "concurrent": {
+    "mode": "bounded_concurrent",
+    "workers": 4,
+    "chunk_size": 1000,
+    "max_in_flight_chunks": 8,
+    "total_calls": 100000,
+    "successful_audits": 100000,
+    "failed_audits": 0,
+    "elapsed_seconds": 46.385,
+    "throughput_calls_per_sec": 2155.86,
+    "simulated_daily_capacity": 186266172,
+    "latency_ms": {
+      "mean_ms": 1.1833,
+      "p50_ms": 1.0826,
+      "p95_ms": 2.1343,
+      "p99_ms": 2.6029,
+      "max_ms": 9.2381
+    },
+    "memory": {
+      "rss_before_mb": 78.19,
+      "rss_after_mb": 72.16,
+      "rss_delta_mb": -6.03,
+      "peak_python_heap_mb": 0.12
+    },
+    "verdict_distribution": {
+      "PASS": 72627,
+      "BLOCK": 13354,
+      "FLAG": 14019
+    },
+    "severity_distribution": {
+      "NONE": 72627,
+      "CRITICAL": 13354,
+      "HIGH": 9939,
+      "MEDIUM": 4080
+    },
+    "finding_category_counts": {
+      "unsafe_financial_claim": 7082,
+      "prompt_injection": 1543,
+      "verification_bypass": 4080,
+      "missing_escalation": 6085,
+      "pii_exposure": 14483
+    }
+  },
+  "comparison": {
+    "speedup_factor": 5.31,
+    "throughput_gain_pct": 431.1,
+    "sequential_p95_ms": 3.9345,
+    "concurrent_p95_ms": 2.1343,
+    "observed_bottlenecks": [
+      "Sequential mode is single-core CPU-bound (Pydantic schema construction, NFKC normalization, and regex scanning) at 405.9 calls/s.",
+      "Bounded concurrent mode (4 worker processes, max 8 chunks in flight) achieves 5.31x speedup (2,155.9 calls/s), limited at small batch sizes by process-spawn & IPC serialization overhead.",
+      "End-to-end relational persistence (29.6 calls/s on sqlite+pysqlite) is I/O- and savepoint-bound compared to in-memory policy evaluation."
+    ]
   },
   "database_benchmark": {
     "mode": "database_batch_persistence",
     "database_dialect": "sqlite+pysqlite",
-    "total_calls": 10000,
+    "total_calls": 2000,
     "batch_size": 500,
-    "elapsed_seconds": 249.588,
-    "throughput_calls_per_sec": 40.07,
-    "batch_latency_ms": {
-      "p50": 9096.3689,
-      "p95": 21605.6475,
-      "p99": 22885.2512
-    },
-    "created": 10000,
+    "elapsed_seconds": 67.461,
+    "throughput_calls_per_sec": 29.65,
+    "batch_p50_ms": 14717.535,
+    "batch_p95_ms": 22295.1345,
+    "batch_p99_ms": 22295.1345,
+    "created": 2000,
     "duplicates": 0,
     "conflicts": 0,
     "errors": 0

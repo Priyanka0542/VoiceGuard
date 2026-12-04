@@ -130,37 +130,62 @@ export interface SingleIngestResponse {
   audit: AuditResult;
 }
 
+export interface PipelineRunMetrics {
+  mode: string;
+  workers: number;
+  chunk_size: number | null;
+  max_in_flight_chunks: number | null;
+  total_calls: number;
+  successful_audits: number;
+  failed_audits: number;
+  elapsed_seconds: number;
+  throughput_calls_per_sec: number;
+  simulated_daily_capacity: number;
+  latency_ms: {
+    mean_ms: number;
+    p50_ms: number;
+    p95_ms: number;
+    p99_ms: number;
+    max_ms: number;
+  };
+  memory: {
+    rss_before_mb: number;
+    rss_after_mb: number;
+    rss_delta_mb: number;
+    peak_python_heap_mb: number;
+  };
+  verdict_distribution: Record<string, number>;
+  severity_distribution: Record<string, number>;
+  finding_category_counts: Record<string, number>;
+}
+
 export interface BenchmarkReport {
   environment: {
     timestamp_utc: string;
+    os: string;
     python_version: string;
-    platform: string;
-    machine: string;
+    cpu_model: string;
+    cpu_count_physical: number | null;
     cpu_count_logical: number | null;
+    total_ram_gb: number;
+    database_config: string;
   };
-  pipeline_benchmark: {
-    mode: string;
+  workload_assumptions: {
     total_calls: number;
+    seed: number;
     policy_version: string;
-    elapsed_seconds: number;
-    throughput_calls_per_sec: number;
-    simulated_daily_capacity: number;
-    latency_ms: {
-      mean: number | null;
-      p50: number;
-      p95: number;
-      p99: number;
-      max: number | null;
-    };
-    errors: number;
-    memory: {
-      rss_before_mb: number;
-      rss_after_mb: number;
-      peak_python_heap_mb: number;
-    };
-    verdict_distribution: Record<string, number>;
-    severity_distribution: Record<string, number>;
-    finding_category_counts: Record<string, number>;
+    semantic_evaluator: string;
+    transcript_turn_range: string;
+    scenario_mix: Record<string, string>;
+  };
+  sequential: PipelineRunMetrics;
+  concurrent: PipelineRunMetrics;
+  comparison: {
+    speedup_factor: number;
+    throughput_gain_pct: number;
+    sequential_p95_ms: number;
+    concurrent_p95_ms: number;
+    observed_bottlenecks: string[];
   };
   database_benchmark?: {
     mode: string;
@@ -169,11 +194,9 @@ export interface BenchmarkReport {
     batch_size: number;
     elapsed_seconds: number;
     throughput_calls_per_sec: number;
-    batch_latency_ms: {
-      p50: number;
-      p95: number;
-      p99: number;
-    };
+    batch_p50_ms: number;
+    batch_p95_ms: number;
+    batch_p99_ms: number;
     created: number;
     duplicates: number;
     conflicts: number;

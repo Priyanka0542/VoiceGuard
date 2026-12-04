@@ -78,3 +78,15 @@ def test_pipeline_sustains_high_throughput_on_2000_synthetic_calls(
     throughput = len(requests) / elapsed
     # Must easily exceed 100k calls/day (~1.16 calls/sec) by orders of magnitude (> 1,000 calls/sec)
     assert throughput > 1000.0
+
+
+@pytest.mark.performance
+def test_comparative_sequential_vs_bounded_concurrent_benchmark_matches_outcomes() -> None:
+    from voiceguard.services.benchmark_runner import run_comparative_benchmark
+
+    report = run_comparative_benchmark(total_calls=400, seed=77, workers=2, chunk_size=100)
+    assert report.sequential.total_calls == 400
+    assert report.concurrent.total_calls == 400
+    assert report.sequential.failed_audits == 0
+    assert report.concurrent.failed_audits == 0
+    assert report.sequential.verdict_distribution == report.concurrent.verdict_distribution

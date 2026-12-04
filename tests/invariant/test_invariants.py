@@ -199,5 +199,8 @@ def test_stored_benchmark_report_matches_schema() -> None:
     if bench_path.exists():
         data = json.loads(bench_path.read_text(encoding="utf-8"))
         parsed = BenchmarkReportSchema.model_validate(data)
-        assert parsed.pipeline_benchmark.total_calls == 100_000
-        assert parsed.pipeline_benchmark.errors == 0
+        assert parsed.sequential.total_calls == 100_000
+        assert parsed.concurrent.total_calls == 100_000
+        assert parsed.sequential.failed_audits == 0
+        assert parsed.concurrent.failed_audits == 0
+        assert parsed.sequential.verdict_distribution == parsed.concurrent.verdict_distribution

@@ -18,11 +18,13 @@ from voiceguard.schemas.audit import (
 )
 from voiceguard.schemas.benchmark import (
     BenchmarkReportSchema,
+    ComparisonSummary,
     DatabaseBenchmarkResult,
     EnvironmentInfo,
     LatencyMetrics,
     MemoryMetrics,
     PipelineBenchmarkResult,
+    WorkloadAssumptions,
 )
 from voiceguard.schemas.conversation import (
     BatchIngestRequest,
@@ -44,6 +46,7 @@ __all__ = [
     "CallListResponse",
     "CallSummaryResponse",
     "CategoryCount",
+    "ComparisonSummary",
     "ConversationIngestRequest",
     "DatabaseBenchmarkResult",
     "EnvironmentInfo",
@@ -58,4 +61,5 @@ __all__ = [
     "SeverityCount",
     "SingleIngestResponse",
     "TurnInput",
+    "WorkloadAssumptions",
 ]

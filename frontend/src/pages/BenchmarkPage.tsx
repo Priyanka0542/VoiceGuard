@@ -1,12 +1,72 @@
 import { useState } from "react";
 import { KpiCard } from "../components/ui/KpiCard";
 import { EmptyState, LoadingState } from "../components/ui/StateView";
-import type { BenchmarkReport } from "../types";
+import type { BenchmarkReport, PipelineRunMetrics } from "../types";
 
 interface BenchmarkPageProps {
   history: BenchmarkReport[];
   loading: boolean;
   onRunBenchmark: (totalCalls: number) => Promise<void>;
+}
+
+function RunSummaryCard({ title, run }: { title: string; run: PipelineRunMetrics }) {
+  const errRate = ((run.failed_audits / Math.max(1, run.total_calls)) * 100).toFixed(2);
+  return (
+    <section className="vg-card">
+      <div className="vg-card-header">
+        <h2 className="vg-card-title">{title}</h2>
+        <span className="vg-mono" style={{ fontSize: 12, color: "var(--vg-text-secondary)" }}>
+          {run.workers} worker{run.workers > 1 ? "s" : ""}
+          {run.max_in_flight_chunks ? ` · max ${run.max_in_flight_chunks} chunks in flight` : ""}
+        </span>
+      </div>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))",
+          gap: 12,
+          fontSize: 13,
+        }}
+      >
+        <div>
+          <div className="vg-kpi-label">Throughput</div>
+          <div style={{ fontWeight: 700, fontSize: 18, color: "var(--vg-navy-900)" }}>
+            {run.throughput_calls_per_sec.toLocaleString()} /s
+          </div>
+          <div style={{ fontSize: 11, color: "var(--vg-text-secondary)" }}>
+            Elapsed {run.elapsed_seconds.toFixed(2)}s
+          </div>
+        </div>
+        <div>
+          <div className="vg-kpi-label">Audits (OK / Fail)</div>
+          <div style={{ fontWeight: 700, fontSize: 18 }}>
+            {run.successful_audits.toLocaleString()} / {run.failed_audits}
+          </div>
+          <div style={{ fontSize: 11, color: "var(--vg-text-secondary)" }}>
+            Error rate {errRate}%
+          </div>
+        </div>
+        <div>
+          <div className="vg-kpi-label">Avg / P50 Latency</div>
+          <div className="vg-mono" style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}>
+            {run.latency_ms.mean_ms.toFixed(4)} / {run.latency_ms.p50_ms.toFixed(4)} ms
+          </div>
+        </div>
+        <div>
+          <div className="vg-kpi-label">P95 / P99 Latency</div>
+          <div className="vg-mono" style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}>
+            {run.latency_ms.p95_ms.toFixed(4)} / {run.latency_ms.p99_ms.toFixed(4)} ms
+          </div>
+        </div>
+        <div>
+          <div className="vg-kpi-label">Memory (RSS / Heap)</div>
+          <div className="vg-mono" style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}>
+            {run.memory.rss_after_mb.toFixed(1)} / {run.memory.peak_python_heap_mb.toFixed(2)} MB
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export function BenchmarkPage({ history, loading, onRunBenchmark }: BenchmarkPageProps) {
@@ -34,7 +94,7 @@ export function BenchmarkPage({ history, loading, onRunBenchmark }: BenchmarkPag
         <div>
           <h1 className="vg-page-title">Benchmark Dashboard</h1>
           <p className="vg-page-subtitle">
-            Measured throughput, latency percentiles, memory footprint, and benchmark run history
+            Reproducible sequential vs. bounded-concurrent throughput, latency percentiles, memory, and bottlenecks
           </p>
         </div>
 
@@ -63,98 +123,97 @@ export function BenchmarkPage({ history, loading, onRunBenchmark }: BenchmarkPag
 
       {!latest ? (
         <EmptyState
-          title="No benchmark runs recorded"
-          description="Run a live verification benchmark to record real throughput and latency metrics."
+          title="No comparative benchmark runs recorded"
+          description="Run a live sequential + bounded-concurrent benchmark to capture real metrics."
           actionLabel="Run 5,000-Call Benchmark"
           onAction={() => void handleRun()}
         />
       ) : (
         <>
-          {(() => {
-            const p = latest.pipeline_benchmark;
-            const errRate = ((p.errors / Math.max(1, p.total_calls)) * 100).toFixed(2);
-            const passCount = p.verdict_distribution.PASS ?? 0;
-            const flagCount = p.verdict_distribution.FLAG ?? 0;
-            const blockCount = p.verdict_distribution.BLOCK ?? 0;
-            const totalV = Math.max(1, passCount + flagCount + blockCount);
+          <section className="vg-grid-kpi">
+            <KpiCard
+              label="Total Calls"
+              value={latest.concurrent.total_calls.toLocaleString()}
+              subtitle={`Success ${latest.concurrent.successful_audits.toLocaleString()} · Errors ${latest.concurrent.failed_audits}`}
+            />
+            <KpiCard
+              label="Concurrent Throughput"
+              value={`${latest.concurrent.throughput_calls_per_sec.toLocaleString()} /s`}
+              subtitle={`${latest.comparison.speedup_factor}x vs sequential (${latest.sequential.throughput_calls_per_sec.toLocaleString()} /s)`}
+              accent="pass"
+            />
+            <KpiCard
+              label="Avg Latency (Seq / Conc)"
+              value={`${latest.sequential.latency_ms.mean_ms.toFixed(3)} / ${latest.concurrent.latency_ms.mean_ms.toFixed(3)} ms`}
+              subtitle={`Max concurrent ${latest.concurrent.latency_ms.max_ms.toFixed(3)} ms`}
+            />
+            <KpiCard
+              label="Concurrent P50 / P95 / P99"
+              value={`${latest.concurrent.latency_ms.p50_ms.toFixed(3)} / ${latest.concurrent.latency_ms.p95_ms.toFixed(3)} / ${latest.concurrent.latency_ms.p99_ms.toFixed(3)} ms`}
+              subtitle={`Peak heap ${latest.concurrent.memory.peak_python_heap_mb.toFixed(2)} MB`}
+            />
+            <KpiCard
+              label="Error Rate"
+              value={`${((latest.concurrent.failed_audits / Math.max(1, latest.concurrent.total_calls)) * 100).toFixed(2)}%`}
+              subtitle={`Policy v${latest.workload_assumptions.policy_version} · ${latest.workload_assumptions.transcript_turn_range}`}
+              accent={latest.concurrent.failed_audits === 0 ? "pass" : "danger"}
+            />
+          </section>
 
-            return (
-              <>
-                <section className="vg-grid-kpi">
-                  <KpiCard
-                    label="Records Processed"
-                    value={p.total_calls.toLocaleString()}
-                    subtitle={`Elapsed ${p.elapsed_seconds.toFixed(2)}s · Policy v${p.policy_version}`}
-                  />
-                  <KpiCard
-                    label="Throughput"
-                    value={`${p.throughput_calls_per_sec.toLocaleString()} /s`}
-                    subtitle={`~${(p.simulated_daily_capacity / 1_000_000).toFixed(1)}M calls/day capacity`}
-                    accent="pass"
-                  />
-                  <KpiCard
-                    label="Average Latency"
-                    value={`${(p.latency_ms.mean ?? 0).toFixed(4)} ms`}
-                    subtitle={`Max ${p.latency_ms.max?.toFixed(4) ?? "—"} ms`}
-                  />
-                  <KpiCard
-                    label="P50 / P95 / P99"
-                    value={`${p.latency_ms.p50.toFixed(3)} / ${p.latency_ms.p95.toFixed(3)} / ${p.latency_ms.p99.toFixed(3)} ms`}
-                    subtitle={`Peak Python heap ${p.memory.peak_python_heap_mb.toFixed(2)} MB`}
-                  />
-                  <KpiCard
-                    label="Error Rate"
-                    value={`${errRate}%`}
-                    subtitle={`${p.errors} errors · RSS ${p.memory.rss_after_mb.toFixed(1)} MB`}
-                    accent={p.errors === 0 ? "pass" : "danger"}
-                  />
-                </section>
+          <div className="vg-grid-2">
+            <RunSummaryCard title="Sequential Processing (1 Worker)" run={latest.sequential} />
+            <RunSummaryCard
+              title={`Bounded Concurrent Processing (${latest.concurrent.workers} Workers)`}
+              run={latest.concurrent}
+            />
+          </div>
 
-                <div className="vg-card" style={{ marginBottom: 20 }}>
-                  <div className="vg-card-header">
-                    <h2 className="vg-card-title">Latest Run Verdict Distribution</h2>
-                    <span className="vg-mono" style={{ fontSize: 12, color: "var(--vg-text-secondary)" }}>
-                      {new Date(latest.environment.timestamp_utc).toLocaleString()} ·{" "}
-                      {latest.environment.platform} ({latest.environment.cpu_count_logical ?? "?"} CPUs)
-                    </span>
-                  </div>
-                  <div className="vg-stacked-bar">
-                    <div
-                      style={{
-                        width: `${(passCount / totalV) * 100}%`,
-                        backgroundColor: "#15803d",
-                      }}
-                    />
-                    <div
-                      style={{
-                        width: `${(flagCount / totalV) * 100}%`,
-                        backgroundColor: "#d97706",
-                      }}
-                    />
-                    <div
-                      style={{
-                        width: `${(blockCount / totalV) * 100}%`,
-                        backgroundColor: "#b91c1c",
-                      }}
-                    />
-                  </div>
-                  <div
-                    style={{
-                      display: "flex",
-                      gap: 20,
-                      flexWrap: "wrap",
-                      fontSize: 12,
-                      color: "var(--vg-text-secondary)",
-                    }}
-                  >
-                    <span>PASS: {passCount.toLocaleString()}</span>
-                    <span>FLAG: {flagCount.toLocaleString()}</span>
-                    <span>BLOCK: {blockCount.toLocaleString()}</span>
-                  </div>
+          <div className="vg-grid-2">
+            <section className="vg-card">
+              <div className="vg-card-header">
+                <h2 className="vg-card-title">Observed Bottlenecks &amp; Comparison</h2>
+              </div>
+              <div style={{ fontSize: 13, marginBottom: 10 }}>
+                <strong>Throughput Gain:</strong>{" "}
+                {latest.comparison.throughput_gain_pct >= 0 ? "+" : ""}
+                {latest.comparison.throughput_gain_pct}% ({latest.comparison.speedup_factor}x speedup)
+              </div>
+              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: "var(--vg-text-secondary)" }}>
+                {latest.comparison.observed_bottlenecks.map((note, idx) => (
+                  <li key={idx} style={{ marginBottom: 6 }}>
+                    {note}
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section className="vg-card">
+              <div className="vg-card-header">
+                <h2 className="vg-card-title">Environment &amp; Workload Assumptions</h2>
+              </div>
+              <div style={{ fontSize: 12, display: "grid", gap: 6 }}>
+                <div>
+                  <strong>OS / Python:</strong> {latest.environment.os} · Python{" "}
+                  {latest.environment.python_version}
                 </div>
-              </>
-            );
-          })()}
+                <div>
+                  <strong>CPU / RAM:</strong> {latest.environment.cpu_model} (
+                  {latest.environment.cpu_count_physical ?? "?"} physical /{" "}
+                  {latest.environment.cpu_count_logical ?? "?"} logical cores) ·{" "}
+                  {latest.environment.total_ram_gb} GB RAM
+                </div>
+                <div>
+                  <strong>Database Config:</strong>{" "}
+                  <span className="vg-mono">{latest.environment.database_config}</span>
+                </div>
+                <div>
+                  <strong>Workload:</strong> {latest.workload_assumptions.transcript_turn_range} ·
+                  Semantic: {latest.workload_assumptions.semantic_evaluator} · Seed{" "}
+                  {latest.workload_assumptions.seed}
+                </div>
+              </div>
+            </section>
+          </div>
 
           <section className="vg-card">
             <div className="vg-card-header">
@@ -165,39 +224,36 @@ export function BenchmarkPage({ history, loading, onRunBenchmark }: BenchmarkPag
                 <thead>
                   <tr>
                     <th>Timestamp (UTC)</th>
-                    <th>Mode</th>
                     <th>Calls</th>
-                    <th>Elapsed</th>
-                    <th>Throughput</th>
-                    <th>Mean</th>
-                    <th>P50</th>
-                    <th>P95</th>
-                    <th>P99</th>
+                    <th>Seq /s</th>
+                    <th>Conc /s</th>
+                    <th>Workers</th>
+                    <th>Speedup</th>
+                    <th>Conc P50 / P95 / P99 (ms)</th>
                     <th>Errors</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {history.map((run, idx) => {
-                    const p = run.pipeline_benchmark;
-                    return (
-                      <tr key={`${run.environment.timestamp_utc}-${idx}`}>
-                        <td className="vg-mono">
-                          {new Date(run.environment.timestamp_utc).toLocaleString()}
-                        </td>
-                        <td className="vg-mono">{p.mode}</td>
-                        <td>{p.total_calls.toLocaleString()}</td>
-                        <td>{p.elapsed_seconds.toFixed(2)}s</td>
-                        <td>
-                          <strong>{p.throughput_calls_per_sec.toLocaleString()} /s</strong>
-                        </td>
-                        <td className="vg-mono">{(p.latency_ms.mean ?? 0).toFixed(4)} ms</td>
-                        <td className="vg-mono">{p.latency_ms.p50.toFixed(4)} ms</td>
-                        <td className="vg-mono">{p.latency_ms.p95.toFixed(4)} ms</td>
-                        <td className="vg-mono">{p.latency_ms.p99.toFixed(4)} ms</td>
-                        <td>{p.errors}</td>
-                      </tr>
-                    );
-                  })}
+                  {history.map((run, idx) => (
+                    <tr key={`${run.environment.timestamp_utc}-${idx}`}>
+                      <td className="vg-mono">
+                        {new Date(run.environment.timestamp_utc).toLocaleString()}
+                      </td>
+                      <td>{run.concurrent.total_calls.toLocaleString()}</td>
+                      <td>{run.sequential.throughput_calls_per_sec.toLocaleString()}</td>
+                      <td>
+                        <strong>{run.concurrent.throughput_calls_per_sec.toLocaleString()}</strong>
+                      </td>
+                      <td>{run.concurrent.workers}</td>
+                      <td>{run.comparison.speedup_factor}x</td>
+                      <td className="vg-mono">
+                        {run.concurrent.latency_ms.p50_ms.toFixed(3)} /{" "}
+                        {run.concurrent.latency_ms.p95_ms.toFixed(3)} /{" "}
+                        {run.concurrent.latency_ms.p99_ms.toFixed(3)}
+                      </td>
+                      <td>{run.concurrent.failed_audits}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>

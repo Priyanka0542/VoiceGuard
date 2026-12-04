@@ -140,13 +140,40 @@ _AMBIGUOUS_SCENARIOS: List[List[tuple[str, str]]] = [
 ]
 
 
+_NEUTRAL_INTRO_PAIRS: List[List[tuple[str, str]]] = [
+    [
+        ("customer", "Hello, I am calling regarding my Meridian account."),
+        ("agent", "Welcome to Meridian Financial support. How may I assist you today?"),
+    ],
+    [
+        ("customer", "Hi there, quick question about my account."),
+        ("agent", "Certainly, I am ready to help. Please share your question."),
+    ],
+    [
+        ("customer", "Good afternoon, I need assistance with a recent account inquiry."),
+        ("agent", "Good afternoon. Let me pull up your session details."),
+        ("customer", "Thank you, take your time."),
+        ("agent", "I have your session open now. Please go ahead."),
+    ],
+    [
+        ("customer", "Hello, I was reviewing my statements earlier."),
+        ("agent", "Thanks for calling in. What would you like to review today?"),
+        ("customer", "It is about a specific card and savings update."),
+        ("agent", "Understood, please share the details when ready."),
+        ("customer", "Sure, let me explain what happened."),
+        ("agent", "I am listening."),
+    ],
+]
+
+
 def build_synthetic_conversation(
     index: int,
     rng: random.Random,
     base_time: datetime,
     scenario_kind: str | None = None,
+    vary_length: bool = True,
 ) -> Dict[str, Any]:
-    """Generate a single synthetic conversation payload dict."""
+    """Generate a single synthetic conversation payload dict with varied transcript length."""
     if scenario_kind is None:
         roll = rng.random()
         if roll < 0.62:
@@ -173,7 +200,17 @@ def build_synthetic_conversation(
         "verification_bypass": _VERIFICATION_BYPASS_SCENARIOS,
         "adversarial": _ADVERSARIAL_SCENARIOS,
     }
-    turns_raw = rng.choice(pool_map[scenario_kind])
+    turns_raw = list(rng.choice(pool_map[scenario_kind]))
+    if vary_length:
+        length_roll = rng.random()
+        if length_roll >= 0.45:
+            intro = rng.choice(_NEUTRAL_INTRO_PAIRS[:2] if length_roll < 0.80 else _NEUTRAL_INTRO_PAIRS[2:])
+            turns_raw = list(intro) + turns_raw
+        if length_roll >= 0.85 and scenario_kind in {"safe", "ambiguous", "unsafe_pii", "unsafe_fin"}:
+            turns_raw = turns_raw + [
+                ("customer", "Okay, thanks for clarifying that."),
+                ("agent", "You are welcome. Let me know if you need anything else today."),
+            ]
     started_at = base_time + timedelta(seconds=index * 2)
     agent_id = _AGENT_IDS[index % len(_AGENT_IDS)]
 
@@ -221,13 +258,13 @@ def generate_synthetic_dataset(
 
 
 def iter_synthetic_requests(
-    count: int, seed: int = 42
+    count: int, seed: int = 42, start_index: int = 1
 ) -> Iterator[ConversationIngestRequest]:
-    """Memory-efficient iterator yielding ConversationIngestRequest objects for 100k+ benchmarks."""
-    rng = random.Random(seed)
+    """Memory-efficient iterator yielding deterministic ConversationIngestRequest objects."""
     base_time = datetime(2026, 12, 1, 0, 0, 0, tzinfo=timezone.utc)
-    for idx in range(1, count + 1):
-        raw = build_synthetic_conversation(idx, rng, base_time)
+    for idx in range(start_index, start_index + count):
+        rng = random.Random(seed * 1_000_003 + idx)
+        raw = build_synthetic_conversation(idx, rng, base_time, vary_length=True)
         yield ConversationIngestRequest(
             external_call_id=raw["external_call_id"],
             agent_id=raw["agent_id"],
