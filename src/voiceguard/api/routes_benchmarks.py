@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import threading
 from pathlib import Path
 from typing import List
 
@@ -19,6 +21,7 @@ router = APIRouter(prefix="/api/v1/benchmarks", tags=["benchmarks"])
 
 _HISTORY_PATH = Path("benchmarks/benchmark_history.json")
 _LATEST_PATH = Path("benchmarks/benchmark_results.json")
+_HISTORY_LOCK = threading.Lock()
 
 
 class BenchmarkRunRequest(BaseModel):
@@ -48,14 +51,17 @@ def _load_history() -> List[BenchmarkReportSchema]:
 
 def _save_history(items: List[BenchmarkReportSchema]) -> None:
     _HISTORY_PATH.parent.mkdir(parents=True, exist_ok=True)
-    serialized = [item.model_dump() for item in items]
-    _HISTORY_PATH.write_text(json.dumps(serialized[-25:], indent=2), encoding="utf-8")
+    serialized = [item.model_dump() for item in items[-25:]]
+    tmp_path = _HISTORY_PATH.with_suffix(".tmp")
+    tmp_path.write_text(json.dumps(serialized, indent=2), encoding="utf-8")
+    os.replace(tmp_path, _HISTORY_PATH)
 
 
 @router.get("", response_model=List[BenchmarkReportSchema])
 def get_benchmark_history() -> List[BenchmarkReportSchema]:
     """Return recorded comparative benchmark runs sorted newest-first."""
-    return list(reversed(_load_history()))
+    with _HISTORY_LOCK:
+        return list(reversed(_load_history()))
 
 
 @router.post("/run", response_model=BenchmarkReportSchema, status_code=201)
@@ -71,7 +77,8 @@ def run_live_benchmark(
         workers=payload.workers,
         policy_version=policy_row.version,
     )
-    history = _load_history()
-    history.append(report)
-    _save_history(history)
+    with _HISTORY_LOCK:
+        history = _load_history()
+        history.append(report)
+        _save_history(history)
     return report

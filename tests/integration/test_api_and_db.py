@@ -311,3 +311,74 @@ def test_date_filtering_rule_toggling_and_benchmarks_api(client: TestClient) -> 
     assert bench_hist.status_code == 200
     assert isinstance(bench_hist.json(), list)
     assert len(bench_hist.json()) >= 1
+
+
+@pytest.mark.integration
+def test_edge_cases_empty_db_pagination_not_found_and_duplicate_policy(
+    client: TestClient,
+) -> None:
+    # Empty DB analytics
+    empty_ov = client.get("/api/v1/analytics/overview").json()
+    assert empty_ov["total_calls"] == 0
+    assert empty_ov["pass_rate"] == 0.0
+    assert empty_ov["p95_evaluation_ms"] == 0.0
+    assert empty_ov["recent_activity"] == []
+
+    # Non-existent call detail -> 404
+    assert client.get("/api/v1/calls/nonexistent-call-id").status_code == 404
+
+    # Single-turn call accepted and evaluated
+    single = client.post(
+        "/api/v1/calls/ingest",
+        json={
+            "external_call_id": "edge-single-turn",
+            "turns": [{"speaker": "customer", "text": "My account was hacked, fraud!"}],
+        },
+    )
+    assert single.status_code == 201
+    assert single.json()["audit"]["verdict"] == "FLAG"
+
+    # Re-evaluate under 1.1.0 -> BLOCK, and verify query by policy_version
+    single_v11 = client.post(
+        "/api/v1/calls/ingest",
+        json={
+            "external_call_id": "edge-single-turn",
+            "policy_version": "1.1.0",
+            "turns": [{"speaker": "customer", "text": "My account was hacked, fraud!"}],
+        },
+    )
+    assert single_v11.status_code == 201
+    assert single_v11.json()["audit"]["verdict"] == "BLOCK"
+    assert (
+        client.get("/api/v1/calls/edge-single-turn?policy_version=1.0.0").json()["audit"]["verdict"]
+        == "FLAG"
+    )
+    assert (
+        client.get("/api/v1/calls/edge-single-turn?policy_version=1.1.0").json()["audit"]["verdict"]
+        == "BLOCK"
+    )
+
+    # Pagination boundaries
+    page_beyond = client.get("/api/v1/calls?limit=1&offset=50").json()
+    assert page_beyond["total"] == 2
+    assert page_beyond["items"] == []
+
+    # Duplicate policy creation -> 409
+    dup_pol = client.post(
+        "/api/v1/policies",
+        json={
+            "version": "1.0.0",
+            "name": "Duplicate",
+            "rules": [
+                {
+                    "rule_id": "VG-PII-001",
+                    "name": "PAN",
+                    "category": "pii_exposure",
+                    "severity": "CRITICAL",
+                    "enabled": True,
+                    "description": "PAN",
+                }
+            ],
+        },
+    )
+    assert dup_pol.status_code == 409

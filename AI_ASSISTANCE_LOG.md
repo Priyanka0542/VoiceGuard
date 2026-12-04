@@ -24,3 +24,8 @@
 - **Discovery:** Adversarial SRE testing (`test_sre_3_4_6_missing_info_empty_transcripts_and_malformed_json`) submitted `text: "   \u200b  "`, which passed `TurnInput.validate_text_non_blank` (`value.strip()` was non-empty) and subsequently became an empty string after `normalize_text()` stripped `\u200b`, returning HTTP `201 PASS`.
 - **Root Cause:** Input validation used raw `str.strip()` instead of stripping NFKC/invisible/control characters prior to the non-empty check.
 - **Correction:** Updated `TurnInput.validate_text_non_blank` to normalize NFKC and strip invisible/control characters before checking emptiness, returning HTTP `422`.
+
+### Incident 5 — UTF-16 LE Encoding on Pinned Requirements Files (`requirements.lock`, `requirements.txt`)
+- **Discovery:** Evaluation audit via `git log --stat` flagged `requirements.lock` and `requirements.txt` as binary (`Bin 0 -> 1128 bytes`), caused by PowerShell 5.1 `>` redirection writing UTF-16 LE with BOM, which breaks `pip install -r` on Linux/Docker.
+- **Root Cause:** Used PowerShell shell redirection for `pip freeze` instead of UTF-8 file output.
+- **Correction:** Rewrote both `requirements.lock` and `requirements.txt` in UTF-8 without BOM (`LF` line endings) using Python.

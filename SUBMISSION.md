@@ -28,9 +28,9 @@ VoiceGuard enforces strict architectural invariants verified by automated tests:
 - **Privacy by Default:** Raw PANs, SSNs, and OTP/PIN/CVV codes are masked before database storage, finding snippets, and structured JSON log output. No secrets exist in source control.
 
 ## 6. Verification & Adversarial Testing
-The `pytest` suite (`40` tests, all passing) covers:
+The `pytest` suite (`41` tests, all passing) covers:
 - **Unit (`11`):** Luhn checks, normalizer masking/hashing, all 8 rule families, policy version differences (`FLAG` in `v1.0.0` vs `BLOCK` in `v1.1.0`), and advisory semantic behavior.
-- **Integration (`7`):** Health/readiness, idempotent retry vs `409` conflict, batch error isolation, policy activation/rule toggling, date filtering, `413`/`422` payload bounds, and zero-corruption validation errors.
+- **Integration (`8`):** Health/readiness, idempotent retry vs `409` conflict, batch error isolation, policy activation/rule toggling, date filtering, `413`/`422` payload bounds, zero-corruption validation errors, and empty/pagination/404 edge cases.
 - **Invariant (`7`):** Repeated-run determinism, monotonicity, semantic downgrade prevention, unavailable LLM fallback, non-overridable critical-violation blocking, invariant verifier guards, and benchmark schema validation.
 - **Adversarial (`12`):** NFKC/zero-width obfuscation, split-turn PAN stitching, non-Luhn IDs, plus 8 SRE reliability tests (12-thread duplicate race, blank/invisible transcripts, malformed JSON, ReDoS/long transcripts, unknown policies, simulated DB outage, LLM outage, and 500-call batch/partial failures).
 - **Performance (`3`):** 8-thread concurrent duplicate race, 2,000-call throughput check, and sequential vs. bounded-concurrent determinism.
