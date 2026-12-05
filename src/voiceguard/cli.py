@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 import uvicorn
@@ -46,14 +47,18 @@ def main() -> None:
     seed_p.add_argument("--count", type=int, default=80)
     seed_p.add_argument("--file-only", action="store_true")
 
-    serve_p = sub.add_parser("serve", help="Run FastAPI server")
-    serve_p.add_argument("--host", default="0.0.0.0")
+    serve_p = sub.add_parser("serve", help="Run FastAPI server (and serve built dashboard)")
+    serve_p.add_argument("--host", default="127.0.0.1")
     serve_p.add_argument("--port", type=int, default=8000)
+    serve_p.add_argument("--seed", action="store_true", help="Seed sample data if DB is empty")
 
     args = parser.parse_args()
     if args.command == "seed":
         cmd_seed(count=args.count, write_file_only=args.file_only)
     elif args.command == "serve":
+        if args.seed:
+            os.environ["SEED_SAMPLE_DATA"] = "true"
+            get_settings.cache_clear()
         uvicorn.run("voiceguard.api.main:app", host=args.host, port=args.port)
 
 

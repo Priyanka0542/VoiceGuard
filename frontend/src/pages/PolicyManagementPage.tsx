@@ -46,6 +46,7 @@ export function PolicyManagementPage({
 }: PolicyManagementPageProps) {
   const [activating, setActivating] = useState<string | null>(null);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   if (loading && policies.length === 0) {
     return <LoadingState message="Loading policy versions and rules..." />;
@@ -70,9 +71,24 @@ export function PolicyManagementPage({
         </div>
       </div>
 
+      {notice && (
+        <div className="vg-toast" role="status">
+          <span>{notice}</span>
+          <button
+            type="button"
+            className="vg-btn vg-btn-secondary"
+            style={{ padding: "4px 10px" }}
+            onClick={() => setNotice(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <section className="vg-card">
         <div className="vg-card-header">
           <h2 className="vg-card-title">System &amp; Safety Invariant Specifications</h2>
+          <span className="vg-badge vg-badge-PASS">ENFORCED</span>
         </div>
         <div
           style={{
@@ -85,8 +101,9 @@ export function PolicyManagementPage({
             <div
               key={inv.id}
               style={{
-                padding: 12,
+                padding: 13,
                 border: "1px solid var(--vg-border)",
+                borderLeft: "3px solid var(--vg-blue-600)",
                 borderRadius: 8,
                 background: "var(--vg-surface-subtle)",
               }}
@@ -114,7 +131,7 @@ export function PolicyManagementPage({
                 <span className="vg-mono" style={{ color: "var(--vg-text-secondary)" }}>
                   v{pol.version}
                 </span>
-                {pol.is_active && <StatusBadge value="PASS" />}
+                {pol.is_active && <span className="vg-badge vg-badge-PASS">ACTIVE</span>}
               </div>
               <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--vg-text-secondary)" }}>
                 {pol.description}
@@ -129,6 +146,7 @@ export function PolicyManagementPage({
                   setActivating(pol.version);
                   try {
                     await onActivatePolicy(pol.version);
+                    setNotice(`Activated Policy v${pol.version} for new incoming audits.`);
                   } finally {
                     setActivating(null);
                   }
@@ -183,23 +201,28 @@ export function PolicyManagementPage({
                   const key = `${pol.version}:${r.rule_id}`;
                   const busy = togglingKey === key;
                   return (
-                    <tr key={r.rule_id}>
+                    <tr key={r.rule_id} style={{ opacity: r.enabled ? 1 : 0.65 }}>
                       <td>
-                        <label className="vg-switch">
+                        <label className="vg-toggle">
                           <input
                             type="checkbox"
                             checked={r.enabled}
                             disabled={busy}
                             aria-label={`Toggle ${r.rule_id} in policy ${pol.version}`}
                             onChange={async (e) => {
+                              const nextEnabled = e.target.checked;
                               setTogglingKey(key);
                               try {
-                                await onToggleRule(pol.version, r.rule_id, e.target.checked);
+                                await onToggleRule(pol.version, r.rule_id, nextEnabled);
+                                setNotice(
+                                  `Rule ${r.rule_id} in v${pol.version} ${nextEnabled ? "enabled" : "disabled"}.`
+                                );
                               } finally {
                                 setTogglingKey(null);
                               }
                             }}
                           />
+                          <span className="vg-toggle-track" aria-hidden="true" />
                           <span>{r.enabled ? "On" : "Off"}</span>
                         </label>
                       </td>

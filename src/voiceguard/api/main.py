@@ -189,6 +189,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(benchmarks_router)
 
     static_dir = Path("static")
+    if not (static_dir / "index.html").exists():
+        static_dir = Path("frontend/dist")
     if (static_dir / "index.html").exists():
         assets_dir = static_dir / "assets"
         if assets_dir.exists():

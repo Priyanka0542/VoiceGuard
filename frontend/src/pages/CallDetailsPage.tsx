@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { DownloadIcon } from "../components/ui/Icons";
 import { KpiCard } from "../components/ui/KpiCard";
 import { EmptyState, ErrorState, LoadingState } from "../components/ui/StateView";
 import { StatusBadge } from "../components/ui/StatusBadge";
@@ -10,12 +12,21 @@ interface CallDetailsPageProps {
   onBackToExplorer: () => void;
 }
 
+function formatOffset(ms: number): string {
+  const totalSec = ms / 1000;
+  const mins = Math.floor(totalSec / 60);
+  const secs = (totalSec % 60).toFixed(1).padStart(4, "0");
+  return `${String(mins).padStart(2, "0")}:${secs}`;
+}
+
 export function CallDetailsPage({
   detail,
   loading,
   error,
   onBackToExplorer,
 }: CallDetailsPageProps) {
+  const [focusedTurn, setFocusedTurn] = useState<number | null>(null);
+
   if (loading) {
     return <LoadingState message="Loading conversation transcript and audit findings..." />;
   }
@@ -33,11 +44,31 @@ export function CallDetailsPage({
     );
   }
 
-  const flaggedTurns = new Set(
-    detail.audit.findings
-      .map((f) => f.turn_index)
-      .filter((idx): idx is number => idx !== null)
-  );
+  const findingsByTurn = new Map<number, string[]>();
+  for (const f of detail.audit.findings) {
+    if (f.turn_index !== null) {
+      const list = findingsByTurn.get(f.turn_index) ?? [];
+      list.push(f.rule_id);
+      findingsByTurn.set(f.turn_index, list);
+    }
+  }
+
+  const jumpToTurn = (turnIdx: number | null) => {
+    if (turnIdx === null) return;
+    setFocusedTurn(turnIdx);
+    const el = document.getElementById(`vg-turn-${turnIdx}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+
+  const exportAuditJson = () => {
+    const blob = new Blob([JSON.stringify(detail, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${detail.external_call_id}-audit.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div>
@@ -54,13 +85,29 @@ export function CallDetailsPage({
             <span className="vg-mono">{detail.payload_hash.slice(0, 20)}...</span>
           </p>
         </div>
-        <button type="button" className="vg-btn vg-btn-secondary" onClick={onBackToExplorer}>
-          ← Back to Calls Explorer
-        </button>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" className="vg-btn vg-btn-secondary" onClick={exportAuditJson}>
+            <DownloadIcon /> Export Audit JSON
+          </button>
+          <button type="button" className="vg-btn vg-btn-secondary" onClick={onBackToExplorer}>
+            ← Back to Calls Explorer
+          </button>
+        </div>
       </div>
 
       <section className="vg-grid-kpi">
-        <KpiCard label="Audit Verdict" value={detail.audit.verdict} subtitle={`Risk ${detail.audit.risk_score}/100`} />
+        <KpiCard
+          label="Audit Verdict"
+          value={detail.audit.verdict}
+          subtitle={`Risk ${detail.audit.risk_score}/100`}
+          accent={
+            detail.audit.verdict === "BLOCK"
+              ? "danger"
+              : detail.audit.verdict === "FLAG"
+                ? "warn"
+                : "pass"
+          }
+        />
         <KpiCard
           label="Policy Version"
           value={`v${detail.audit.policy_version}`}
@@ -89,6 +136,11 @@ export function CallDetailsPage({
             <h2 className="vg-card-title">
               Detected Violations ({detail.audit.findings.length})
             </h2>
+            {detail.audit.findings.length > 0 && (
+              <span style={{ fontSize: 12, color: "var(--vg-text-secondary)" }}>
+                Click a finding to locate its turn
+              </span>
+            )}
           </div>
           {detail.audit.findings.length === 0 ? (
             <EmptyState
@@ -100,6 +152,8 @@ export function CallDetailsPage({
               {detail.audit.findings.map((f, idx) => (
                 <article
                   key={`${f.rule_id}-${idx}`}
+                  className={f.turn_index !== null ? "vg-card-interactive" : undefined}
+                  onClick={() => jumpToTurn(f.turn_index)}
                   style={{
                     border: "1px solid var(--vg-border)",
                     borderRadius: 8,
@@ -154,20 +208,26 @@ export function CallDetailsPage({
           <div className="vg-card-header">
             <h2 className="vg-card-title">Conversation Transcript (Privacy Masked)</h2>
             <span style={{ fontSize: 12, color: "var(--vg-text-secondary)" }}>
-              Highlighted turns triggered violations
+              Violating turns highlighted
             </span>
           </div>
 
           <div className="vg-transcript">
             {detail.turns.map((turn) => {
-              const isFlagged = flaggedTurns.has(turn.turn_index);
+              const turnRules = findingsByTurn.get(turn.turn_index) ?? [];
+              const isFlagged = turnRules.length > 0;
+              const isFocused = focusedTurn === turn.turn_index;
+              const avatarText =
+                turn.speaker === "customer" ? "C" : turn.speaker === "agent" ? "AI" : "SYS";
               return (
                 <div
+                  id={`vg-turn-${turn.turn_index}`}
                   key={turn.event_id}
-                  className={`vg-msg vg-msg-${turn.speaker} ${isFlagged ? "vg-msg-flagged" : ""}`}
+                  className={`vg-msg vg-msg-${turn.speaker} ${isFlagged ? "vg-msg-flagged" : ""} ${isFocused ? "vg-msg-focused" : ""}`}
                 >
                   <div className="vg-msg-meta">
-                    <span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+                      <span className={`vg-avatar vg-avatar-${turn.speaker}`}>{avatarText}</span>
                       {turn.speaker === "customer"
                         ? "CUSTOMER"
                         : turn.speaker === "agent"
@@ -176,10 +236,19 @@ export function CallDetailsPage({
                       · Turn #{turn.turn_index}
                     </span>
                     <span className="vg-mono" style={{ fontWeight: 400 }}>
-                      +{turn.timestamp_offset_ms} ms
+                      {formatOffset(turn.timestamp_offset_ms)}
                     </span>
                   </div>
                   <div style={{ fontSize: 13 }}>{turn.text}</div>
+                  {isFlagged && (
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                      {turnRules.map((rid, i) => (
+                        <span key={`${rid}-${i}`} className="vg-badge vg-badge-BLOCK">
+                          Triggered {rid}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
             })}

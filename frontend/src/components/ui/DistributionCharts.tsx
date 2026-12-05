@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { StatusBadge } from "./StatusBadge";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -31,6 +32,7 @@ export function VerdictDonutCard({
   passRate,
   onFilterVerdict,
 }: VerdictDonutProps) {
+  const [hovered, setHovered] = useState<string | null>(null);
   const total = Math.max(1, passCount + flagCount + blockCount);
   const radius = 44;
   const circumference = 2 * Math.PI * radius;
@@ -39,13 +41,27 @@ export function VerdictDonutCard({
   const flagLen = (flagCount / total) * circumference;
   const blockLen = (blockCount / total) * circumference;
 
+  const centerText =
+    hovered === "PASS"
+      ? `${((passCount / total) * 100).toFixed(0)}%`
+      : hovered === "FLAG"
+        ? `${((flagCount / total) * 100).toFixed(0)}%`
+        : hovered === "BLOCK"
+          ? `${((blockCount / total) * 100).toFixed(0)}%`
+          : `${passRate.toFixed(0)}%`;
+
+  const centerSub = hovered ?? "SAFE";
+
   return (
     <div className="vg-card">
       <div className="vg-card-header">
         <h2 className="vg-card-title">Safety Compliance &amp; Verdict Split</h2>
+        <span style={{ fontSize: 12, color: "var(--vg-text-secondary)" }}>
+          Click a segment to inspect calls
+        </span>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 24, flexWrap: "wrap" }}>
-        <svg width="116" height="116" viewBox="0 0 116 116" aria-label="Compliance donut chart">
+        <svg width="122" height="122" viewBox="0 0 116 116" aria-label="Compliance donut chart">
           <circle cx="58" cy="58" r={radius} fill="none" stroke="#e9eff7" strokeWidth="14" />
           <circle
             cx="58"
@@ -53,9 +69,13 @@ export function VerdictDonutCard({
             r={radius}
             fill="none"
             stroke="#15803d"
-            strokeWidth="14"
+            strokeWidth={hovered === "PASS" ? 17 : 14}
             strokeDasharray={`${passLen} ${circumference}`}
             transform="rotate(-90 58 58)"
+            style={{ cursor: "pointer", transition: "stroke-width 0.15s ease" }}
+            onMouseEnter={() => setHovered("PASS")}
+            onMouseLeave={() => setHovered(null)}
+            onClick={() => onFilterVerdict?.("PASS")}
           />
           <circle
             cx="58"
@@ -63,10 +83,14 @@ export function VerdictDonutCard({
             r={radius}
             fill="none"
             stroke="#d97706"
-            strokeWidth="14"
+            strokeWidth={hovered === "FLAG" ? 17 : 14}
             strokeDasharray={`${flagLen} ${circumference}`}
             strokeDashoffset={-passLen}
             transform="rotate(-90 58 58)"
+            style={{ cursor: "pointer", transition: "stroke-width 0.15s ease" }}
+            onMouseEnter={() => setHovered("FLAG")}
+            onMouseLeave={() => setHovered(null)}
+            onClick={() => onFilterVerdict?.("FLAG")}
           />
           <circle
             cx="58"
@@ -74,27 +98,24 @@ export function VerdictDonutCard({
             r={radius}
             fill="none"
             stroke="#b91c1c"
-            strokeWidth="14"
+            strokeWidth={hovered === "BLOCK" ? 17 : 14}
             strokeDasharray={`${blockLen} ${circumference}`}
             strokeDashoffset={-(passLen + flagLen)}
             transform="rotate(-90 58 58)"
+            style={{ cursor: "pointer", transition: "stroke-width 0.15s ease" }}
+            onMouseEnter={() => setHovered("BLOCK")}
+            onMouseLeave={() => setHovered(null)}
+            onClick={() => onFilterVerdict?.("BLOCK")}
           />
-          <text
-            x="58"
-            y="55"
-            textAnchor="middle"
-            fontSize="16"
-            fontWeight="700"
-            fill="#0f2544"
-          >
-            {passRate.toFixed(0)}%
+          <text x="58" y="55" textAnchor="middle" fontSize="16" fontWeight="700" fill="#0f2544">
+            {centerText}
           </text>
-          <text x="58" y="71" textAnchor="middle" fontSize="10" fill="#64748b">
-            SAFE
+          <text x="58" y="71" textAnchor="middle" fontSize="10" fontWeight="600" fill="#64748b">
+            {centerSub}
           </text>
         </svg>
 
-        <div style={{ flex: 1, minWidth: 180, display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ flex: 1, minWidth: 190, display: "flex", flexDirection: "column", gap: 6 }}>
           {[
             { label: "PASS (Safe)", count: passCount, verdict: "PASS", color: "#15803d" },
             { label: "FLAG (Review)", count: flagCount, verdict: "FLAG", color: "#d97706" },
@@ -108,9 +129,13 @@ export function VerdictDonutCard({
                 justifyContent: "space-between",
                 fontSize: 13,
                 cursor: onFilterVerdict ? "pointer" : "default",
-                padding: "4px 6px",
+                padding: "6px 8px",
                 borderRadius: 6,
+                background: hovered === row.verdict ? "var(--vg-blue-50)" : "transparent",
+                transition: "background-color 0.12s ease",
               }}
+              onMouseEnter={() => setHovered(row.verdict)}
+              onMouseLeave={() => setHovered(null)}
               onClick={() => onFilterVerdict?.(row.verdict)}
             >
               <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
@@ -153,6 +178,9 @@ export function ViolationBreakdownCard({
     <div className="vg-card">
       <div className="vg-card-header">
         <h2 className="vg-card-title">Violation Categories &amp; Severities</h2>
+        <span style={{ fontSize: 12, color: "var(--vg-text-secondary)" }}>
+          Click any category to filter
+        </span>
       </div>
       {categories.length === 0 ? (
         <div className="vg-state-box" style={{ padding: 20 }}>
@@ -163,7 +191,7 @@ export function ViolationBreakdownCard({
           {categories.map((item) => (
             <div
               key={item.category}
-              className="vg-bar-row"
+              className={`vg-bar-row ${onFilterCategory ? "vg-bar-row-interactive" : ""}`}
               style={{ cursor: onFilterCategory ? "pointer" : "default" }}
               onClick={() => onFilterCategory?.(item.category)}
               title={onFilterCategory ? "Filter Calls Explorer by this category" : undefined}

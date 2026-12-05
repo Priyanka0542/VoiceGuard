@@ -160,6 +160,121 @@ export function BenchmarkPage({ history, loading, onRunBenchmark }: BenchmarkPag
             />
           </section>
 
+          {(() => {
+            const maxTp = Math.max(
+              1,
+              latest.sequential.throughput_calls_per_sec,
+              latest.concurrent.throughput_calls_per_sec
+            );
+            const maxLat = Math.max(
+              0.1,
+              latest.sequential.latency_ms.p99_ms,
+              latest.concurrent.latency_ms.p99_ms
+            );
+            return (
+              <div className="vg-grid-2">
+                <section className="vg-card">
+                  <div className="vg-card-header">
+                    <h2 className="vg-card-title">Throughput Comparison (calls/sec)</h2>
+                    <span className="vg-badge vg-badge-PASS">
+                      {latest.comparison.speedup_factor}x speedup
+                    </span>
+                  </div>
+                  <div className="vg-bar-list">
+                    <div className="vg-bar-row">
+                      <span>Sequential (1w)</span>
+                      <div className="vg-bar-track">
+                        <div
+                          className="vg-bar-fill"
+                          style={{
+                            width: `${(latest.sequential.throughput_calls_per_sec / maxTp) * 100}%`,
+                            backgroundColor: "#64748b",
+                          }}
+                        />
+                      </div>
+                      <strong style={{ textAlign: "right" }}>
+                        {latest.sequential.throughput_calls_per_sec.toFixed(0)}
+                      </strong>
+                    </div>
+                    <div className="vg-bar-row">
+                      <span>Concurrent ({latest.concurrent.workers}w)</span>
+                      <div className="vg-bar-track">
+                        <div
+                          className="vg-bar-fill"
+                          style={{
+                            width: `${(latest.concurrent.throughput_calls_per_sec / maxTp) * 100}%`,
+                            backgroundColor: "#15803d",
+                          }}
+                        />
+                      </div>
+                      <strong style={{ textAlign: "right" }}>
+                        {latest.concurrent.throughput_calls_per_sec.toFixed(0)}
+                      </strong>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="vg-card">
+                  <div className="vg-card-header">
+                    <h2 className="vg-card-title">Latency Percentiles (ms — lower is better)</h2>
+                  </div>
+                  <div className="vg-bar-list">
+                    {[
+                      {
+                        label: "P50 (Seq / Conc)",
+                        seq: latest.sequential.latency_ms.p50_ms,
+                        conc: latest.concurrent.latency_ms.p50_ms,
+                      },
+                      {
+                        label: "P95 (Seq / Conc)",
+                        seq: latest.sequential.latency_ms.p95_ms,
+                        conc: latest.concurrent.latency_ms.p95_ms,
+                      },
+                      {
+                        label: "P99 (Seq / Conc)",
+                        seq: latest.sequential.latency_ms.p99_ms,
+                        conc: latest.concurrent.latency_ms.p99_ms,
+                      },
+                    ].map((row) => (
+                      <div key={row.label} style={{ fontSize: 12 }}>
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            marginBottom: 4,
+                          }}
+                        >
+                          <span>{row.label}</span>
+                          <span className="vg-mono">
+                            {row.seq.toFixed(3)} / <strong>{row.conc.toFixed(3)} ms</strong>
+                          </span>
+                        </div>
+                        <div className="vg-bar-track" style={{ marginBottom: 4 }}>
+                          <div
+                            className="vg-bar-fill"
+                            style={{
+                              width: `${(row.seq / maxLat) * 100}%`,
+                              backgroundColor: "#94a3b8",
+                            }}
+                          />
+                        </div>
+                        <div className="vg-bar-track">
+                          <div
+                            className="vg-bar-fill"
+                            style={{
+                              width: `${(row.conc / maxLat) * 100}%`,
+                              backgroundColor: "#1d5fd6",
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
+            );
+          })()}
+
           <div className="vg-grid-2">
             <RunSummaryCard title="Sequential Processing (1 Worker)" run={latest.sequential} />
             <RunSummaryCard

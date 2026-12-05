@@ -63,6 +63,25 @@ export function CallsExplorerPage({
             Search and filter audited voice-agent conversations by call ID, status, severity, and date range
           </p>
         </div>
+
+        <div className="vg-pill-group" role="group" aria-label="Quick verdict filter">
+          {[
+            { label: "All", value: "" },
+            { label: "PASS", value: "PASS" },
+            { label: "FLAG", value: "FLAG" },
+            { label: "BLOCK", value: "BLOCK" },
+          ].map((pill) => (
+            <button
+              key={pill.label}
+              type="button"
+              className="vg-pill-btn"
+              aria-pressed={filters.verdict === pill.value}
+              onClick={() => onChangeFilters({ verdict: pill.value, offset: 0 })}
+            >
+              {pill.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="vg-card">
@@ -181,7 +200,7 @@ export function CallsExplorerPage({
                     <th>Policy</th>
                     <th>Status</th>
                     <th>Severity</th>
-                    <th>Risk</th>
+                    <th>Risk Score</th>
                     <th>Findings</th>
                     <th>Eval Latency</th>
                   </tr>
@@ -202,7 +221,25 @@ export function CallsExplorerPage({
                       <td>
                         <StatusBadge value={row.highest_severity} />
                       </td>
-                      <td>{row.risk_score}/100</td>
+                      <td>
+                        <div className="vg-risk-cell">
+                          <div className="vg-risk-track">
+                            <div
+                              className="vg-risk-fill"
+                              style={{
+                                width: `${row.risk_score}%`,
+                                backgroundColor:
+                                  row.risk_score >= 75
+                                    ? "#b91c1c"
+                                    : row.risk_score >= 30
+                                      ? "#d97706"
+                                      : "#15803d",
+                              }}
+                            />
+                          </div>
+                          <span>{row.risk_score}</span>
+                        </div>
+                      </td>
                       <td>{row.finding_count}</td>
                       <td className="vg-mono">{row.evaluation_ms.toFixed(2)} ms</td>
                     </tr>

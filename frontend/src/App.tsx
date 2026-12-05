@@ -10,6 +10,15 @@ import {
   togglePolicyRule,
 } from "./api";
 import { IngestModal } from "./components/IngestModal";
+import {
+  ActivityIcon,
+  FileAuditIcon,
+  GaugeIcon,
+  RefreshIcon,
+  SearchListIcon,
+  ShieldCheckIcon,
+  SlidersIcon,
+} from "./components/ui/Icons";
 import { ErrorState } from "./components/ui/StateView";
 import { BenchmarkPage } from "./pages/BenchmarkPage";
 import { CallDetailsPage } from "./pages/CallDetailsPage";
@@ -29,6 +38,7 @@ type ActivePage = "overview" | "calls" | "call-details" | "policies" | "benchmar
 export default function App() {
   const [page, setPage] = useState<ActivePage>("overview");
   const [error, setError] = useState<string | null>(null);
+  const [apiOnline, setApiOnline] = useState<boolean>(true);
 
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
@@ -67,7 +77,9 @@ export default function App() {
       const [ov, pols] = await Promise.all([fetchAnalyticsOverview(), fetchPolicies()]);
       setOverview(ov);
       setPolicies(pols);
+      setApiOnline(true);
     } catch (err) {
+      setApiOnline(false);
       setError(err instanceof Error ? err.message : "Failed to connect to VoiceGuard API.");
     } finally {
       setOverviewLoading(false);
@@ -81,7 +93,9 @@ export default function App() {
     try {
       const res = await fetchCalls(callFilters);
       setCallsData(res);
+      setApiOnline(true);
     } catch (err) {
+      setApiOnline(false);
       setError(err instanceof Error ? err.message : "Failed to load calls.");
     } finally {
       setCallsLoading(false);
@@ -94,7 +108,9 @@ export default function App() {
     try {
       const res = await fetchBenchmarks();
       setBenchmarks(res);
+      setApiOnline(true);
     } catch (err) {
+      setApiOnline(false);
       setError(err instanceof Error ? err.message : "Failed to load benchmark history.");
     } finally {
       setBenchmarksLoading(false);
@@ -112,6 +128,12 @@ export default function App() {
       void loadBenchmarks();
     }
   }, [page, loadCalls, loadBenchmarks]);
+
+  const handleRefresh = () => {
+    void loadCore();
+    if (page === "calls") void loadCalls();
+    if (page === "benchmarks") void loadBenchmarks();
+  };
 
   const openCallDetails = async (externalCallId: string, policyVersion?: string) => {
     setPage("call-details");
@@ -165,7 +187,7 @@ export default function App() {
         <div className="vg-header-inner">
           <div className="vg-brand">
             <div className="vg-brand-mark" aria-hidden="true">
-              VG
+              <ShieldCheckIcon width={20} height={20} />
             </div>
             <div>
               <div className="vg-brand-title">VoiceGuard</div>
@@ -176,7 +198,19 @@ export default function App() {
           </div>
 
           <div className="vg-header-actions">
-            <span className="vg-policy-pill">Active Policy v{activePolicyVersion}</span>
+            <span className="vg-status-pill" title="Backend API connectivity">
+              <span className={`vg-pulse-dot ${apiOnline ? "" : "vg-pulse-dot-offline"}`} />
+              {apiOnline ? "System Online" : "API Offline"}
+            </span>
+            <span className="vg-status-pill">Policy v{activePolicyVersion}</span>
+            <button
+              type="button"
+              className="vg-btn vg-btn-ghost-dark"
+              onClick={handleRefresh}
+              title="Refresh live telemetry"
+            >
+              <RefreshIcon /> Refresh
+            </button>
             <button
               type="button"
               className="vg-btn vg-btn-primary"
@@ -197,7 +231,7 @@ export default function App() {
             aria-selected={page === "overview"}
             onClick={() => setPage("overview")}
           >
-            Overview Dashboard
+            <ActivityIcon /> Overview Dashboard
           </button>
           <button
             type="button"
@@ -206,7 +240,7 @@ export default function App() {
             aria-selected={page === "calls"}
             onClick={() => setPage("calls")}
           >
-            Calls Explorer
+            <SearchListIcon /> Calls Explorer
           </button>
           <button
             type="button"
@@ -215,7 +249,7 @@ export default function App() {
             aria-selected={page === "call-details"}
             onClick={() => setPage("call-details")}
           >
-            Call Details
+            <FileAuditIcon /> Call Details
           </button>
           <button
             type="button"
@@ -224,7 +258,7 @@ export default function App() {
             aria-selected={page === "policies"}
             onClick={() => setPage("policies")}
           >
-            Policy Management
+            <SlidersIcon /> Policy Management
           </button>
           <button
             type="button"
@@ -233,13 +267,13 @@ export default function App() {
             aria-selected={page === "benchmarks"}
             onClick={() => setPage("benchmarks")}
           >
-            Benchmark Dashboard
+            <GaugeIcon /> Benchmark Dashboard
           </button>
         </div>
       </nav>
 
       <main className="vg-main">
-        {error && <ErrorState message={error} onRetry={() => void loadCore()} />}
+        {error && <ErrorState message={error} onRetry={handleRefresh} />}
 
         {page === "overview" && (
           <OverviewPage
