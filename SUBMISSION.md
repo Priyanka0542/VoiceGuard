@@ -1,8 +1,8 @@
 **Submission Header:** Problem 4 – AI Voice Agent Safety & Invariant Verification  
-**Candidate Name:** `<CANDIDATE_NAME>`  
-**Institution & Roll Identifier:** `<INSTITUTION_NAME | ROLL_NUMBER>`  
-**GitHub Repository Link:** `https://github.com/Priyanka0542/VoiceGuard`  
-**Target Commit Hash:** `<COMMIT_HASH>`
+**Candidate Name:** Medisetty Priyanka  
+**Institution & Roll Identifier:** VIT AP University | 23BCE9532  
+**GitHub Repository Link:** `https://github.com/Priyanka0542/yubi-challenge-`  
+**Target Commit Hash:** `34009a287ef716fc61e46c2fd3a1c7aadc59d763`
 
 ## 1. Problem Definition
 Autonomous financial voice agents process sensitive PII, regulated credit/investment disclosures, and customer distress/fraud reports. At 100,000 daily calls, manual QA misses systemic failures while LLM-only auditors introduce non-determinism, high latency, and unverifiable safety claims. VoiceGuard provides a deterministic, auditable validation pipeline verifying every conversation against versioned policies and cross-turn safety invariants.
